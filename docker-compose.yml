@@ -8,10 +8,22 @@ services:
     build: .
     image: atrium:latest
     restart: unless-stopped
-    env_file: .env
+    # Optional .env for plain `docker compose`; on Coolify, fill in the
+    # variables below in the UI instead (it lists them from this file).
+    env_file:
+      - path: .env
+        required: false
     environment:
       ATRIUM_DATA_DIR: /data
       PORT: "8080"
+      ATRIUM_PUBLIC_URL: ${ATRIUM_PUBLIC_URL:?set ATRIUM_PUBLIC_URL}
+      ATRIUM_DATA_KEY: ${ATRIUM_DATA_KEY:?set ATRIUM_DATA_KEY}
+      ATRIUM_TRUSTED_PROXIES: ${ATRIUM_TRUSTED_PROXIES:-}
+      ATRIUM_ALLOWED_CIDRS: ${ATRIUM_ALLOWED_CIDRS:-}
+      ATRIUM_SETUP_TOKEN: ${ATRIUM_SETUP_TOKEN:-}
+      ATRIUM_TRUSTED_PROXY_AUTH: ${ATRIUM_TRUSTED_PROXY_AUTH:-}
+      ATRIUM_PUBLIC_HOSTS: ${ATRIUM_PUBLIC_HOSTS:-}
+      ATRIUM_FONT_PROXY: ${ATRIUM_FONT_PROXY:-on}
     volumes:
       - atrium-data:/data
     expose:
