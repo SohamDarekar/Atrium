@@ -1,3 +1,4 @@
+import 'package:core_networking/core_networking.dart';
 import 'package:dio/dio.dart';
 
 import 'title_share.dart';
@@ -61,13 +62,19 @@ LetterboxdFilm? parseLetterboxdFilmPage(String html) {
 }
 
 /// The client for Letterboxd. It times out like the app's server clients
-/// do, so a stalled connection cannot keep the share waiting forever.
-Dio letterboxdDio() => Dio(
-      BaseOptions(
-        connectTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 15),
-      ),
-    );
+/// do, so a stalled connection cannot keep the share waiting forever. On
+/// the web it goes through the gateway (Letterboxd is on its public
+/// allow-list).
+Dio letterboxdDio() {
+  final Dio dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 15),
+    ),
+  );
+  routeThroughGateway(dio);
+  return dio;
+}
 
 /// Follows a shared Letterboxd link to its film page and reads it.
 ///

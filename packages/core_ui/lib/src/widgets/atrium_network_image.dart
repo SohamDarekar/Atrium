@@ -1,4 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cached_network_image_platform_interface/cached_network_image_platform_interface.dart'
+    show ImageRenderMethodForWeb;
 import 'package:core_networking/core_networking.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
@@ -58,6 +60,9 @@ class AtriumNetworkImage extends StatelessWidget {
         imageUrl: imageUrl,
         cacheManager: atriumImageCacheManager,
         httpHeaders: ArtworkHeaders.forUrl(imageUrl),
+        // Web: fetch through the cache manager (and so the gateway) rather
+        // than an <img> tag, which the CSP and the LAN would both refuse.
+        imageRenderMethodForWeb: ImageRenderMethodForWeb.HttpGet,
         fit: fit,
         width: width,
         height: height,
@@ -89,6 +94,7 @@ CachedNetworkImageProvider atriumImageProvider(
       url,
       headers: ArtworkHeaders.forUrl(url),
       cacheManager: atriumImageCacheManager,
+      imageRenderMethodForWeb: ImageRenderMethodForWeb.HttpGet,
       maxWidth: maxWidth,
       maxHeight: maxHeight,
     );
@@ -104,7 +110,7 @@ class CertificateAwareFileService extends FileService {
   CertificateAwareFileService({
     http.Client Function()? plainClient,
     http.Client Function(ClientCertificate certificate)? certificateClient,
-  })  : _plain = (plainClient ?? http.Client.new)(),
+  })  : _plain = (plainClient ?? plainHttpClient)(),
         _makeCertificateClient = certificateClient ?? certificateHttpClient;
 
   static const int _maxRedirects = 5;

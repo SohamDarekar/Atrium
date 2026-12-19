@@ -238,13 +238,12 @@ class _JellyfinIdentifyScreenState
                   final res = _results![index];
                   return ListTile(
                     leading: res.imageUrl != null
-                        ? Image.network(
-                            res.imageUrl!,
-                            headers: ArtworkHeaders.forUrl(res.imageUrl!),
+                        ? AtriumNetworkImage(
+                            imageUrl: res.imageUrl!,
                             width: 40,
                             height: 60,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) =>
+                            errorWidget: (_, __, ___) =>
                                 const Icon(Icons.image),
                           )
                         : const Icon(Icons.movie),

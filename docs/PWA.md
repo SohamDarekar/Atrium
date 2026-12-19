@@ -1,6 +1,6 @@
 # Atrium as an installable web app (PWA) for iPhone
 
-Status: **Phase 4 in progress (transport, sign-in; Sonarr, qBittorrent, Jellyfin verified)**. This file is the plan, the record of
+Status: **Phase 4 done (transport, sign-in, artwork)**. This file is the plan, the record of
 every decision taken along the way, and the place where iOS forced a
 fallback. It is updated at the end of every phase.
 
@@ -373,7 +373,7 @@ final image `distroless/cc-debian12:nonroot`, `HEALTHCHECK` via
 `--healthcheck`. `docker-compose.yml` (read-only root, no capabilities) and
 
 
-### Phase 4: transport and sign-in (in progress)
+### Phase 4: transport and sign-in (done)
 
 Done:
 
@@ -404,8 +404,21 @@ Done:
   Jellyfin (AuthenticateByName, Sessions) added with "Test connection" and
   shown on the dashboard. Gateway logs checked: no keys or passwords.
 
-Left: artwork through the forwarder, the bare `Dio()` sites the scope
-needs (Letterboxd share intake, update checker).
+- Artwork: `AtriumNetworkImage` renders with `ImageRenderMethodForWeb.HttpGet`
+  and its cache manager's `http.Client` goes through the gateway, so
+  posters come from LAN hosts with instance headers and the CSP stays
+  `img-src 'self'`. Verified: a Sonarr series poster
+  (`/api/v3/mediacover/1/poster.jpg`) renders on the dashboard. Jellyfin's
+  identify screen used a bare `Image.network`; it now uses
+  `AtriumNetworkImage` on both platforms.
+- Letterboxd share intake and the GitHub update check go through the
+  gateway (public allow-list). Public requests (which carry none of the
+  user's headers) may follow a redirect to another allow-listed https host
+  (`boxd.it` → `letterboxd.com`), re-checked at every hop; instance
+  requests still follow same-origin redirects only.
+- Known limit: remote images on hosts outside the public allow-list (e.g.
+  some Jellyfin "identify" search results) show the placeholder; add the
+  host with `ATRIUM_PUBLIC_HOSTS` if wanted.
 
 ## 10. Decisions taken on the owner's behalf
 

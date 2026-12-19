@@ -193,8 +193,16 @@ class Forwarder {
           // Same scheme, host and port only: the rule of
           // SameHostRedirectInterceptor, applied to every forward so a
           // redirect can never walk the gateway to an address nobody
-          // registered.
-          if (originOf(next) == originOf(current)) {
+          // registered. Public requests carry none of the user's headers,
+          // so they may also move between allow-listed public hosts (a
+          // boxd.it short link to letterboxd.com), each hop checked again.
+          final String nextHost = next.host.toLowerCase();
+          final bool publicHop = public &&
+              next.scheme == 'https' &&
+              publicHosts.contains(nextHost) &&
+              nextHost != gatewayHost.toLowerCase() &&
+              await _checkAddresses(next, public: true) == null;
+          if (originOf(next) == originOf(current) || publicHop) {
             await res.drain<void>();
             final int s = res.statusCode;
             final bool toGet = (s == 303 && method != 'HEAD') ||

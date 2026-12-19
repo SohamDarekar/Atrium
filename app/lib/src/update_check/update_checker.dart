@@ -1,3 +1,4 @@
+import 'package:core_networking/core_networking.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce/hive.dart';
@@ -9,8 +10,9 @@ import 'update_check_state.dart';
 import 'version_compare.dart';
 
 /// A plain Dio for the GitHub API, no per-instance auth. Overridden in tests.
+/// Web: through the gateway (api.github.com is on its public allow-list).
 final Provider<Dio> githubDioProvider = Provider<Dio>((Ref ref) {
-  return Dio(
+  final Dio dio = Dio(
     BaseOptions(
       baseUrl: 'https://api.github.com/',
       connectTimeout: const Duration(seconds: 10),
@@ -18,6 +20,8 @@ final Provider<Dio> githubDioProvider = Provider<Dio>((Ref ref) {
       headers: const <String, String>{'Accept': 'application/vnd.github+json'},
     ),
   );
+  routeThroughGateway(dio);
+  return dio;
 });
 
 final NotifierProvider<UpdateChecker, UpdateCheckState> updateCheckProvider =
