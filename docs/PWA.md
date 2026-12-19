@@ -1,6 +1,6 @@
 # Atrium as an installable web app (PWA) for iPhone
 
-Status: **Phase 6 done (native-feature replacements)**. This file is the plan, the record of
+Status: **Phase 7 done (iOS polish)**. This file is the plan, the record of
 every decision taken along the way, and the place where iOS forced a
 fallback. It is updated at the end of every phase.
 
@@ -236,6 +236,10 @@ iPhone in phase 7 and this table updated.
 | WebAuthn PRF | reported working for platform passkeys from iOS 18; problems on cross-device and some security keys | runtime feature-detect, fall back to non-extractable key; *verify* |
 | `navigator.storage.persist()` | supported since Safari 15.2; Home Screen apps have their own ITP day counter | call on every launch, show result |
 | Script-set cookies | capped at 7 days in Home Screen apps; server-set first-party cookies are not | session cookie is set by the gateway (`HttpOnly`) |
+| Flutter `--wasm` (skwasm) | WebKit passes Flutter's WasmGC check, but the loader picks skwasm only with Chromium's break iterators and image codecs; tested in Playwright WebKit 2405: the `--wasm` build loads `main.dart.js` | ship dart2js + CanvasKit only (decision 19) |
+| `apple-mobile-web-app-status-bar-style` | read once at launch; `black-translucent` draws white text over the page | `default` (legible in both themes) |
+| `env(safe-area-inset-*)` | needs `viewport-fit=cover`; Flutter web does not feed it into `MediaQuery.padding` | Flutter renders into `#app`, inset by the safe areas (index.html) |
+| Startup images | `apple-touch-startup-image` with a media query per screen size; the manifest is not used for splash on iOS | 11 portrait sizes, iPhone SE 2 to 16 Pro Max |
 
 Sources: WebKit blog "Web Push for Web Apps on iOS and iPadOS"
 (webkit.org/blog/13878), "Badging for Home Screen Web Apps"
@@ -466,6 +470,28 @@ revocable, and can only add to the inbox (tested: a token cannot read the
 inbox, forward, or sign in). The inbox is sealed at rest, keeps at most 20
 items for 24 hours, 5 MiB each, and is rate-limited.
 
+### Phase 7: iOS polish (done)
+
+- Manifest: name Atrium, `id`/`scope`/`start_url` `/`, brand colour
+  `#6750A4`, any and maskable icons from `app/assets/icon/atrium_icon.png`.
+- index.html: `viewport-fit=cover`, Home Screen meta tags, apple-touch-icon
+  (180 px), light and dark `theme-color`, 11 startup images
+  (`web/splash/`, 84 KB), no-referrer, Flutter host element `#app` inset by
+  the safe areas.
+- Service worker (`web/sw.js`, ours; Flutter's is not registered): the app
+  shell is cached per build (the gateway puts a hash of the build into the
+  file), pages are network-first with the cached shell offline, `/gw/` and
+  other origins are never touched. Verified in Chromium: registers under
+  the CSP, cache named after the build, offline reload opens the app at
+  "Can't reach the gateway".
+- WebKit (Playwright 1.66, WebKit 2405, iPhone viewport): app renders
+  (~0.6 s to first frame locally); service worker, WebCrypto, IndexedDB and
+  `PublicKeyCredential` present. Passkeys on WebKit cannot be driven
+  without a real device: check on the iPhone.
+- `--wasm`: built and compared. Chromium starts ~4x faster with skwasm
+  (~0.2 s vs ~0.8 s), but WebKit gets dart2js from the same build, and the
+  build is 9 MB larger. Not shipped (decision 19).
+
 ## 10. Decisions taken on the owner's behalf
 
 1. Branch `feat/pwa` off `development`; one commit per phase.
@@ -531,3 +557,6 @@ items for 24 hours, 5 MiB each, and is rate-limited.
    sign-in.
 18. "Open in browser" on the web uses the instance's external URL when it
    has one (`browserUrl`); Jellyfin items open in Jellyfin's web UI.
+19. **No `--wasm` build.** iOS Safari would load the JavaScript build from
+   it anyway (section 5); a wasm build only adds 9 MB and a second
+   rendering path. Revisit when Flutter's loader picks skwasm on WebKit.

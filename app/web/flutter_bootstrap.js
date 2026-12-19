@@ -7,6 +7,17 @@
 // fallback font server-side. See docs/PWA.md.
 _flutter.loader.load({
   config: {
-    fontFallbackBaseUrl: '/fonts/gstatic/',
+    // Absolute: skwasm (--wasm) joins a relative one onto assets/.
+    fontFallbackBaseUrl: new URL('/fonts/gstatic/', location.href).href,
+    // Inside the safe areas (index.html, #app).
+    hostElement: document.getElementById('app'),
   },
 });
+
+// Atrium's own service worker (web/sw.js): keeps the app shell for fast,
+// flaky-network starts. Never caches /gw/ (the gateway's API).
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+  });
+}

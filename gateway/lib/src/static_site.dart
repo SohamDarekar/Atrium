@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:shelf/shelf.dart';
 
 /// Security headers on every response, the app's included.
@@ -76,6 +77,7 @@ const Map<String, String> _types = <String, String>{
 /// cached and revalidated.
 Handler staticSite(String root) {
   final String base = Directory(root).absolute.path;
+  final String build = buildId(base);
   return (Request request) async {
     if (request.method != 'GET' && request.method != 'HEAD') {
       return Response(405);
@@ -110,6 +112,18 @@ Handler staticSite(String root) {
       'etag': etag,
       if (name == 'sw.js') 'service-worker-allowed': '/',
     };
+    if (name == 'sw.js' && path == 'sw.js') {
+      // The service worker names its cache after the build, so a deploy
+      // replaces the cached app shell.
+      final String body =
+          file.readAsStringSync().replaceAll('__ATRIUM_BUILD__', build);
+      final String swTag = '"sw-$build"';
+      final Map<String, String> h = <String, String>{...headers, 'etag': swTag};
+      if (request.headers['if-none-match'] == swTag) {
+        return Response.notModified(headers: h);
+      }
+      return Response.ok(request.method == 'HEAD' ? null : body, headers: h);
+    }
     if (request.headers['if-none-match'] == etag) {
       return Response.notModified(headers: headers);
     }
@@ -118,4 +132,20 @@ Handler staticSite(String root) {
       headers: <String, String>{...headers, 'content-length': '${stat.size}'},
     );
   };
+}
+
+/// A short hash of the files that make up the web build, so a new deploy
+/// gets a new id (the service worker's cache name).
+String buildId(String root) {
+  final List<int> seed = <int>[];
+  for (final String f in <String>[
+    'main.dart.js',
+    'flutter_bootstrap.js',
+    'index.html',
+    'main.dart.wasm',
+  ]) {
+    final File file = File('$root/$f');
+    if (file.existsSync()) seed.addAll(file.readAsBytesSync());
+  }
+  return sha256.convert(seed).toString().substring(0, 16);
 }

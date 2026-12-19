@@ -184,6 +184,17 @@ void main() {
     expect(await viaApp.readAsString(), 'font');
   });
 
+  test('sw.js carries the build id; other files are served as they are', () async {
+    final Gateway g = makeGateway();
+    File('${g.config.webRoot}/sw.js').writeAsStringSync("const BUILD = '__ATRIUM_BUILD__';");
+    final Response r = await g.handler(gwRequest('GET', '/sw.js'));
+    final String body = await r.readAsString();
+    expect(body, isNot(contains('__ATRIUM_BUILD__')));
+    expect(body, matches(RegExp(r"BUILD = '[0-9a-f]{16}'")));
+    expect(r.headers['cache-control'], 'no-cache');
+    expect(r.headers['service-worker-allowed'], '/');
+  });
+
   test('CBOR refuses truncated input', () {
     expect(() => decodeCbor(Uint8ListOf(<int>[0x5A, 0, 0, 0, 9])), throwsFormatException);
   });
