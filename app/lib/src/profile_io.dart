@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:core_models/core_models.dart';
 import 'package:core_profile/core_profile.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -44,6 +45,24 @@ class ProfileIo {
     final String json =
         repo.exportProfile(profile, includeSecrets: includeSecrets);
     final List<int> bytes = utf8.encode(json);
+
+    if (kIsWeb) {
+      // The browser: share sheet or download (see offerDownload).
+      final bool saved = await offerDownload(
+        _sanitizeFileName('atrium-${profile.name}.json'),
+        bytes,
+        'application/json',
+      );
+      if (saved && context.mounted) {
+        _snack(
+          context,
+          includeSecrets
+              ? 'Exported (includes secrets - keep this file private)'
+              : 'Exported (secrets stripped)',
+        );
+      }
+      return;
+    }
 
     String? outputPath;
     try {

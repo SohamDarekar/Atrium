@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../client_certificate.dart';
 import '../custom_theme_providers.dart';
 import '../external_links.dart';
+import '../gateway/gateway_settings.dart';
 import '../platform/theme_image_store.dart';
 import '../preferences.dart';
 import '../profile_io.dart';
@@ -140,6 +141,7 @@ class SettingsScreen extends ConsumerWidget {
             enabled: prefs.biometricEnabled,
             onChanged: controller.setBiometricEnabled,
           ),
+          ...gatewaySettingsTiles(context),
           const Divider(),
           const _SectionHeader('Network'),
           // Not in the web app: no UDP from a browser (docs/PWA.md).
@@ -212,15 +214,17 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () =>
                 pushScreen<void>(context, const ReorderSidebarScreen()),
           ),
-          ListTile(
-            leading: const Icon(Icons.app_shortcut_rounded),
-            title: const Text('Launcher shortcuts'),
-            subtitle: const Text(
-              "Services shown when you long-press Atrium's icon.",
+          // Android only: iOS home-screen apps have no shortcuts menu.
+          if (!kIsWeb)
+            ListTile(
+              leading: const Icon(Icons.app_shortcut_rounded),
+              title: const Text('Launcher shortcuts'),
+              subtitle: const Text(
+                "Services shown when you long-press Atrium's icon.",
+              ),
+              onTap: () =>
+                  pushScreen<void>(context, const LauncherShortcutsScreen()),
             ),
-            onTap: () =>
-                pushScreen<void>(context, const LauncherShortcutsScreen()),
-          ),
           const Divider(),
           const _SectionHeader('About'),
           const ListTile(
@@ -228,7 +232,17 @@ class SettingsScreen extends ConsumerWidget {
             title: Text('Atrium'),
             subtitle: Text('Version $appVersion • GPL-3.0-or-later'),
           ),
-          const UpdateCheckTile(),
+          // GPL: where the source of this exact build is.
+          ListTile(
+            leading: const Icon(Icons.source_outlined),
+            title: const Text('Source code'),
+            subtitle: Text(AtriumLinks.source.replaceFirst('https://', '')),
+            trailing: const Icon(Icons.open_in_new, size: 18),
+            onTap: () =>
+                openExternal(ScaffoldMessenger.of(context), AtriumLinks.source),
+          ),
+          // The web app updates with each deploy; GitHub releases are APKs.
+          if (!kIsWeb) const UpdateCheckTile(),
           ListTile(
             leading: const Icon(Icons.code),
             title: const Text('GitHub'),

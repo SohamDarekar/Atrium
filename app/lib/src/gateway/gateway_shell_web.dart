@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:core_models/core_models.dart';
 import 'package:core_networking/core_networking.dart';
@@ -8,9 +9,11 @@ import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:web/web.dart' as web;
 
 import '../client_certificate.dart';
 import '../preferences.dart';
+import '../share_intake/share_intake.dart';
 import 'passkey_unlock_web.dart';
 
 enum _Stage { checking, unreachable, setup, signIn, ready }
@@ -44,6 +47,7 @@ class _GatewayShellState extends ConsumerState<GatewayShell> {
   bool _enrolled = false;
   bool _everReady = false;
   StreamSubscription<void>? _lost;
+  AppLifecycleListener? _lifecycle;
 
   @override
   void initState() {
@@ -56,11 +60,15 @@ class _GatewayShellState extends ConsumerState<GatewayShell> {
       }
     });
     _check();
+    // Shares sent from the iOS Shortcut while Atrium was closed arrive when
+    // it comes back to the front.
+    _lifecycle = AppLifecycleListener(onResume: _collectShares);
   }
 
   @override
   void dispose() {
     _lost?.cancel();
+    _lifecycle?.dispose();
     super.dispose();
   }
 
@@ -103,6 +111,56 @@ class _GatewayShellState extends ConsumerState<GatewayShell> {
       _stage = _Stage.ready;
       _everReady = true;
     });
+    // After the app is built, so the share listener is subscribed.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _collectShares());
+  }
+
+  /// `https://<gateway>/link/<rest>` is the web form of `atrium://<rest>`
+  /// (iOS gives home-screen web apps no custom URL scheme). Read once, then
+  /// the address bar goes back to the app's root.
+  String? _pendingLink = _readLink();
+
+  static String? _readLink() {
+    final web.Location loc = web.window.location;
+    const String prefix = '/link/';
+    if (!loc.pathname.startsWith(prefix)) return null;
+    final String rest = loc.pathname.substring(prefix.length);
+    final String query = loc.search;
+    web.window.history.replaceState(null, '', '/${loc.hash}');
+    if (rest.isEmpty) return null;
+    return 'atrium://$rest$query';
+  }
+
+  Future<void> _collectShares() async {
+    if (_stage != _Stage.ready) return;
+    final String? link = _pendingLink;
+    _pendingLink = null;
+    if (link != null) {
+      ref.read(shareIntakeProvider).inject(<String, Object?>{'kind': 'link', 'uri': link});
+    }
+    final List<Map<String, dynamic>> items;
+    try {
+      items = await _client.takeShares();
+    } on Object {
+      return;
+    }
+    if (!mounted) return;
+    final ShareIntake intake = ref.read(shareIntakeProvider);
+    for (final Map<String, dynamic> item in items) {
+      if (item['kind'] == 'file') {
+        try {
+          intake.inject(<String, Object?>{
+            'kind': 'file',
+            'bytes': base64.decode('${item['bytes']}'),
+            'name': item['name'],
+          });
+        } on FormatException {
+          continue;
+        }
+      } else {
+        intake.inject(<String, Object?>{'kind': 'text', 'value': item['value']});
+      }
+    }
   }
 
   List<Instance> _allInstances() {

@@ -12,13 +12,16 @@ ARG BUILDPLATFORM=linux/amd64
 
 FROM --platform=$BUILDPLATFORM ${FLUTTER_IMAGE} AS build
 ARG TARGETARCH
+# GPL: Settings > About links here. Point it at the source of what you deploy.
+ARG ATRIUM_SOURCE_URL=https://github.com/SohamDarekar/Atrium
 WORKDIR /src
 COPY . .
 RUN flutter pub get \
  && dart run tool/build_all.dart
 # --no-web-resources-cdn bundles CanvasKit, so nothing is fetched from a
 # CDN at runtime (the CSP would block it anyway).
-RUN cd app && flutter build web --release --no-web-resources-cdn
+RUN cd app && flutter build web --release --no-web-resources-cdn \
+      --dart-define=ATRIUM_SOURCE_URL="$ATRIUM_SOURCE_URL"
 RUN case "${TARGETARCH:-amd64}" in \
       amd64) arch=x64 ;; arm64) arch=arm64 ;; *) echo "unsupported $TARGETARCH"; exit 1 ;; \
     esac \

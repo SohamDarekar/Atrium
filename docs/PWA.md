@@ -1,6 +1,6 @@
 # Atrium as an installable web app (PWA) for iPhone
 
-Status: **Phase 6 in progress**. This file is the plan, the record of
+Status: **Phase 6 done (native-feature replacements)**. This file is the plan, the record of
 every decision taken along the way, and the place where iOS forced a
 fallback. It is updated at the end of every phase.
 
@@ -440,6 +440,32 @@ Done:
   some Jellyfin "identify" search results) show the placeholder; add the
   host with `ATRIUM_PUBLIC_HOSTS` if wanted.
 
+### Phase 6: native-feature replacements (done)
+
+| Android feature | Web build | Verified |
+| --- | --- | --- |
+| Wake-on-LAN | not offered (decision 15) | - |
+| Client certificate (mTLS) | uploaded to the gateway, which presents it; browser keeps no file or password | gateway tests; UI path builds |
+| Self-signed certificates | per-instance flag registered with the gateway | gateway tests |
+| Share sheet (torrents, titles) | iOS Shortcut → `POST /gw/share` with a share token → inbox → same share flow on open | Chromium: magnet posted as the Shortcut would → qBittorrent "Add torrent" with it filled in |
+| `atrium://` links | `https://<host>/link/<same path>?<same query>` | Chromium: `/link/sonarr/series?tvdb=81189` opens the series |
+| Launcher shortcuts | hidden (no iOS equivalent for web apps) | - |
+| Profile export / import | export: share sheet ("Save to Files"), download fallback; import: file picker | builds; check on iPhone in phase 7 |
+| Update check | hidden: the web app updates with each deploy | - |
+| Open in Jellyfin app / web UI | Jellyfin's web UI for the item; external URL preferred | builds |
+| Home-screen widget | out of scope | - |
+| Notifications | none on Android either (decision 16) | - |
+
+Settings gains "Gateway and devices" (web only): enrolled devices with
+revoke, a code to add a device, share tokens for the Shortcut, sign out.
+About gains "Source code" (`ATRIUM_SOURCE_URL`, set by the Dockerfile) for
+the GPL.
+
+Share tokens are separate from sessions: shown once, kept as SHA-256,
+revocable, and can only add to the inbox (tested: a token cannot read the
+inbox, forward, or sign in). The inbox is sealed at rest, keeps at most 20
+items for 24 hours, 5 MiB each, and is rate-limited.
+
 ## 10. Decisions taken on the owner's behalf
 
 1. Branch `feat/pwa` off `development`; one commit per phase.
@@ -498,8 +524,7 @@ Done:
 16. **No Web Push.** The APK has no notifications; its only background
    feature is the home-screen widget, which is out of scope. Push would
    have nothing to mirror, so `/gw/push` is not built and no VAPID keys
-   are needed. (`ATRIUM_VAPID_*` in `.env.example` is unused; removed in
-   phase 8.)
+   are needed (`ATRIUM_VAPID_*` removed).
 17. Client certificate on the web: the `.p12` and its password go only to
    the gateway (`GatewayCertificateStore`), which opens and seals it; the
    browser keeps a stand-in with the file name only, reloaded after

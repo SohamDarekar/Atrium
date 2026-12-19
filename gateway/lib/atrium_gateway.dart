@@ -12,6 +12,7 @@ export 'src/net_policy.dart';
 export 'src/rate_limit.dart';
 export 'src/resolver.dart';
 export 'src/server.dart';
+export 'src/share_inbox.dart';
 export 'src/static_site.dart';
 export 'src/store.dart';
 export 'src/upstream.dart';

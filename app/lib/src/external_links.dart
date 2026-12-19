@@ -9,6 +9,11 @@ class AtriumLinks {
   static const String bugReport = '$repo/issues/new?labels=bug';
   static const String featureRequest = '$repo/issues/new?labels=enhancement';
   static const String releases = '$repo/releases';
+
+  /// The source of this build, for the GPL. Builds from a fork set it with
+  /// `--dart-define=ATRIUM_SOURCE_URL=...` (the Dockerfile does).
+  static const String source =
+      String.fromEnvironment('ATRIUM_SOURCE_URL', defaultValue: repo);
 }
 
 /// Opens [url] in the browser.

@@ -16,6 +16,7 @@ import 'instances.dart';
 import 'net_policy.dart';
 import 'rate_limit.dart';
 import 'resolver.dart';
+import 'share_inbox.dart';
 import 'static_site.dart';
 import 'store.dart';
 import 'upstream.dart';
@@ -34,6 +35,7 @@ class Gateway {
     DateTime Function()? clock,
     int authBurst = 10,
   })  : _log = log ?? _stdoutLog,
+        _clock = clock,
         _authLimit = RateLimiter(capacity: authBurst.toDouble(), refillPerSecond: 0.2) {
     store = JsonStore(config.dataDir, DataBox(config.dataKey));
     registry = InstanceRegistry(store);
@@ -62,6 +64,7 @@ class Gateway {
 
   final GatewayConfig config;
   final void Function(String) _log;
+  final DateTime Function()? _clock;
 
   late final JsonStore store;
   late final InstanceRegistry registry;
@@ -75,6 +78,8 @@ class Gateway {
   final RateLimiter _authLimit;
   final RateLimiter _apiLimit = RateLimiter(capacity: 400, refillPerSecond: 60);
   final RateLimiter _fontLimit = RateLimiter(capacity: 60, refillPerSecond: 2);
+  final RateLimiter _shareLimit = RateLimiter(capacity: 20, refillPerSecond: 0.2);
+  late final ShareInbox shares = ShareInbox(store, clock: _clock);
 
   static void _stdoutLog(String line) =>
       stdout.writeln('${DateTime.now().toUtc().toIso8601String()} $line');
@@ -108,6 +113,16 @@ class Gateway {
       ..put('/gw/certs', _authed(_certPut))
       ..delete('/gw/certs', _authed(_certDelete))
       ..all('/gw/fwd', _limited(_apiLimit, _authed(forwarder.handle)))
+      // The iOS Shortcut: a share token, no session (see ShareInbox).
+      ..post('/gw/share', _limited(_shareLimit, _shareAdd))
+      ..post('/gw/share/take', _authed(_shareTake))
+      ..get('/gw/share/tokens', _authed(_shareTokens, csrf: false))
+      ..post('/gw/share/tokens', _authed(_shareTokenCreate))
+      ..delete(
+        '/gw/share/tokens/<id>',
+        (Request r, String id) =>
+            _authed((Request inner) => _shareTokenRevoke(id))(r),
+      )
       ..all('/gw/<rest|.*>', (Request _) => _json(404, <String, String>{'error': 'not-found'}));
 
     final Handler site = staticSite(config.webRoot);
@@ -266,8 +281,6 @@ class Gateway {
         'version': gatewayVersion,
         'enrolled': auth.hasDevices,
         'proxyAuth': config.trustedProxyAuthHeader != null,
-        'push': config.vapidPublic != null,
-        if (config.vapidPublic != null) 'vapidPublic': config.vapidPublic!,
       });
 
   Future<Response> _setup(Request r) async {
@@ -379,6 +392,60 @@ class Gateway {
     } on AuthException catch (e) {
       return _authError(e);
     }
+  }
+
+  Future<Response> _shareAdd(Request r) async {
+    final String? auth = r.headers['authorization'];
+    final String? token = auth != null && auth.toLowerCase().startsWith('bearer ')
+        ? auth.substring(7).trim()
+        : null;
+    if (!shares.tokenValid(token)) {
+      _log('share refused: bad token');
+      return _json(401, <String, String>{'error': 'unauthenticated'});
+    }
+    final Map<String, dynamic> body;
+    final String type = r.headers['content-type'] ?? '';
+    if (type.startsWith('text/plain')) {
+      final String text = await r.readAsString();
+      body = <String, dynamic>{'text': text.length > 16 * 1024 ? '' : text};
+    } else {
+      body = await _body(r, max: ShareInbox.maxBytes * 4 ~/ 3 + 4096);
+    }
+    try {
+      shares.add(body);
+    } on ShareException catch (e) {
+      return _json(e.status, <String, String>{'error': e.code});
+    }
+    _log('share received');
+    return _json(200, <String, bool>{'ok': true});
+  }
+
+  Response _shareTake(Request r) =>
+      _json(200, <String, Object>{'items': shares.take()});
+
+  Response _shareTokens(Request r) =>
+      _json(200, <String, Object>{'tokens': shares.tokens()});
+
+  Future<Response> _shareTokenCreate(Request r) async {
+    final Map<String, dynamic> b = await _body(r);
+    try {
+      final ({String id, String token}) t =
+          shares.createToken('${b['name'] ?? ''}');
+      _log('share token created');
+      return _json(200, <String, String>{'id': t.id, 'token': t.token});
+    } on ShareException catch (e) {
+      return _json(e.status, <String, String>{'error': e.code});
+    }
+  }
+
+  Response _shareTokenRevoke(String id) {
+    try {
+      shares.revokeToken(id);
+    } on ShareException catch (e) {
+      return _json(e.status, <String, String>{'error': e.code});
+    }
+    _log('share token revoked');
+    return _json(200, <String, bool>{'ok': true});
   }
 
   Response _enrolCode(Request r) =>

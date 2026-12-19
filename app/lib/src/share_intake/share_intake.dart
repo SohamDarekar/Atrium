@@ -34,6 +34,16 @@ class ShareIntake {
     }
   }
 
+  /// Queues a share that arrived another way: in the web build, from the
+  /// gateway's share inbox (the iOS Shortcut). Same payload shape as the
+  /// Android side sends.
+  void inject(Object? payload) {
+    final TorrentShare? share = decodeTorrentShare(payload);
+    if (share != null && !_controller.isClosed) {
+      _controller.add(share);
+    }
+  }
+
   /// The torrent Atrium was launched with, if it was launched with one.
   ///
   /// The platform side consumes it, so calling this twice yields null the

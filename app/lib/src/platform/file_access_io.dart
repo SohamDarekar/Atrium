@@ -12,3 +12,7 @@ Future<String?> readPathAsString(String path) async {
 /// Whether the file picker keeps copies of picked files that should be
 /// cleared (Android cache, iOS temp).
 bool get pickerKeepsCopies => Platform.isAndroid || Platform.isIOS;
+
+/// Web only (the save sheet covers dart:io platforms). Never called here.
+Future<bool> offerDownload(String fileName, List<int> bytes, String mime) async =>
+    false;

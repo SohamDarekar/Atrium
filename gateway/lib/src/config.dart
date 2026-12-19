@@ -15,8 +15,6 @@ class GatewayConfig {
     this.port = 8080,
     this.bindAddress = '0.0.0.0',
     this.setupToken,
-    this.vapidPublic,
-    this.vapidPrivate,
     this.allowedCidrs = const <Cidr>[],
     this.trustedProxies = const <Cidr>[],
     this.trustedProxyAuthHeader,
@@ -74,8 +72,6 @@ class GatewayConfig {
       port: int.tryParse(get('PORT') ?? '') ?? 8080,
       bindAddress: get('ATRIUM_BIND') ?? '0.0.0.0',
       setupToken: get('ATRIUM_SETUP_TOKEN'),
-      vapidPublic: get('ATRIUM_VAPID_PUBLIC'),
-      vapidPrivate: get('ATRIUM_VAPID_PRIVATE'),
       allowedCidrs: cidrs(get('ATRIUM_ALLOWED_CIDRS')),
       // Traefik on the same host or on a Docker network, by default.
       trustedProxies: cidrs(
@@ -103,8 +99,6 @@ class GatewayConfig {
   final int port;
   final String bindAddress;
   final String? setupToken;
-  final String? vapidPublic;
-  final String? vapidPrivate;
 
   /// When non-empty, only clients from these ranges are served at all.
   final List<Cidr> allowedCidrs;

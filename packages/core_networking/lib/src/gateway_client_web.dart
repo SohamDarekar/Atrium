@@ -17,13 +17,11 @@ class GatewayHealth {
     required this.reachable,
     required this.enrolled,
     required this.version,
-    this.vapidPublic,
   });
 
   final bool reachable;
   final bool enrolled;
   final String version;
-  final String? vapidPublic;
 }
 
 /// An enrolled device, as Settings lists them.
@@ -117,7 +115,6 @@ class GatewayClient {
         reachable: true,
         enrolled: j['enrolled'] == true,
         version: '${j['version'] ?? ''}',
-        vapidPublic: j['vapidPublic'] as String?,
       );
     } on Object {
       return const GatewayHealth(reachable: false, enrolled: true, version: '');
@@ -240,6 +237,36 @@ class GatewayClient {
     );
     return j['resolved'] == 'local';
   }
+
+  /// Shares sent from the iOS Shortcut since the last call, oldest first.
+  /// The gateway forgets them once they are handed over.
+  Future<List<Map<String, dynamic>>> takeShares() async {
+    final Map<String, dynamic> j = await _call('POST', '/gw/share/take');
+    return <Map<String, dynamic>>[
+      for (final Map<dynamic, dynamic> i
+          in ((j['items'] as List?) ?? <Object?>[]).whereType<Map<dynamic, dynamic>>())
+        i.cast<String, dynamic>(),
+    ];
+  }
+
+  /// Share tokens (names and dates only).
+  Future<List<Map<String, dynamic>>> shareTokens() async {
+    final Map<String, dynamic> j = await _call('GET', '/gw/share/tokens');
+    return <Map<String, dynamic>>[
+      for (final Map<dynamic, dynamic> i
+          in ((j['tokens'] as List?) ?? <Object?>[]).whereType<Map<dynamic, dynamic>>())
+        i.cast<String, dynamic>(),
+    ];
+  }
+
+  /// A new share token for the iOS Shortcut. Shown once; the gateway keeps
+  /// only its hash.
+  Future<String> createShareToken(String name) async =>
+      (await _call('POST', '/gw/share/tokens', <String, String>{'name': name}))[
+          'token'] as String;
+
+  Future<void> revokeShareToken(String id) =>
+      _call('DELETE', '/gw/share/tokens/${Uri.encodeComponent(id)}');
 
   /// The gateway's client certificate, metadata only.
   Future<Map<String, dynamic>> certificate() => _call('GET', '/gw/certs');
