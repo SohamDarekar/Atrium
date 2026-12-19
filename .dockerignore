@@ -1,0 +1,14 @@
+.git
+**/.dart_tool
+**/build
+**/.flutter-plugins*
+**/*.g.dart
+**/*.freezed.dart
+app/android/.gradle
+app/android/local.properties
+app/ios/Pods
+site
+fastlane
+*.apk
+.env
+data

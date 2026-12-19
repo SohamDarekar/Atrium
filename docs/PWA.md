@@ -1,6 +1,6 @@
 # Atrium as an installable web app (PWA) for iPhone
 
-Status: **Phase 2 done (web build compiles and boots)**. This file is the plan, the record of
+Status: **Phase 3 done (gateway core)**. This file is the plan, the record of
 every decision taken along the way, and the place where iOS forced a
 fallback. It is updated at the end of every phase.
 
@@ -316,6 +316,64 @@ Compose build pack behind Traefik with TLS for `atrium.sohamdarekar.dev`.
   WebKit build needs an older ICU than Arch ships). Safari-engine checks
   move to Playwright's Docker image and the real iPhone in phase 7.
 
+### Phase 3: gateway core (done)
+
+`gateway/` (package `atrium_gateway`, pure Dart: `shelf`, `shelf_router`,
+`pointycastle`, `crypto`, `gateway_protocol`). Routes:
+
+| Route | Auth | What |
+| --- | --- | --- |
+| `GET /gw/health` | none | version, whether a device is enrolled, push key |
+| `POST /gw/auth/setup` | origin check, rate limit | spends the setup code → enrolment ticket |
+| `POST /gw/auth/register/{options,verify}` | ticket | passkey enrolment (ES256, `userVerification: required`, `attestation: none`) |
+| `POST /gw/auth/login/{options,verify}` | origin check, rate limit | passkey assertion → session |
+| `GET /gw/auth/session` | cookie | current session; with `ATRIUM_TRUSTED_PROXY_AUTH`, issues one for a trusted proxy's identity |
+| `POST /gw/auth/logout`, `GET/DELETE /gw/auth/devices[/id]`, `POST /gw/auth/enrol-code` | session + CSRF | device management |
+| `GET/PUT /gw/instances` | session + CSRF | the allow-list (no credentials, user info stripped) |
+| `POST /gw/resolve` | session + CSRF | LAN/WAN verdict |
+| `* /gw/fwd` | session + CSRF, rate limit | the forwarder |
+| `POST /gw/wol` | session + CSRF | magic packet |
+| `GET/PUT/DELETE /gw/certs` | session + CSRF | client certificate (metadata out, never the file) |
+| everything else | none | the web app, `index.html` for app routes such as `/link/...` |
+
+Security properties, each covered by a test in `gateway/test/`:
+
+- Every `/gw/*` route except health and the sign-in steps answers 401
+  without a session; every state-changing one (and every forward) also needs
+  the CSRF token, and sign-in steps need the app's own `Origin`.
+- Session cookie `__Host-atrium_s`: `Secure; HttpOnly; SameSite=Strict`,
+  stored only as a SHA-256; 15 min idle / 12 h absolute with Face ID unlock
+  on, 30 days idle / 180 days absolute with it off.
+- Setup code: printed once, single use, 5 misses burn it;
+  `ATRIUM_SETUP_TOKEN` only works before the first enrolment. Extra devices
+  enrol with a 15-minute code from an enrolled one. Revoking a device ends
+  its sessions; the last device cannot be revoked.
+- Passkeys are verified fully: challenge, origin, rpId hash, user presence
+  and user verification flags, ES256 signature, point on curve, sign counter.
+  Tested with a software authenticator.
+- Forwarder: only registered instance origins (scheme, host, port) or the
+  public allow-list over https at public addresses; never the gateway's own
+  host; a hostname resolving to link-local / cloud metadata is refused.
+  Redirects are followed only within the same origin; others come back
+  wrapped. Upstream `Set-Cookie` never lands on the gateway origin (relayed
+  in `X-Atrium-Set-Cookie`); upstream HSTS, Clear-Site-Data, Alt-Svc, CSP
+  and CORS headers are dropped. Uploads over the limit get 413.
+- Nothing is stored in plaintext: every document in the data dir is
+  AES-256-GCM sealed with `ATRIUM_DATA_KEY` (document name as AAD). A wrong
+  key refuses to start rather than overwrite.
+- Logs: method, instance id, host, status, time. No paths, query strings or
+  headers (Tautulli and SABnzbd keys live in the query string).
+- Security headers on everything: strict CSP (`'self'` plus
+  `'wasm-unsafe-eval'` for CanvasKit), HSTS, `Referrer-Policy: no-referrer`,
+  `nosniff`, `Permissions-Policy`, COOP/CORP, `frame-ancestors 'none'`.
+
+Docker: multi-stage `Dockerfile` (Flutter 3.41.9 build stage on the build
+platform; gateway cross-compiled with `dart compile exe --target-arch`, so
+one `docker buildx build --platform linux/amd64,linux/arm64` makes both),
+final image `distroless/cc-debian12:nonroot`, `HEALTHCHECK` via
+`--healthcheck`. `docker-compose.yml` (read-only root, no capabilities) and
+`docker-compose.wol.yml` (macvlan on the LAN for Wake-on-LAN).
+
 ## 10. Decisions taken on the owner's behalf
 
 1. Branch `feat/pwa` off `development`; one commit per phase.
@@ -337,3 +395,18 @@ Compose build pack behind Traefik with TLS for `atrium.sohamdarekar.dev`.
    origin (longest base path wins, as `ArtworkHeaders` does), not by the
    instance id the client sends, so the allow-list and TLS flags can't be
    picked by the client.
+8. Gateway written on `shelf` + `shelf_router` with `pointycastle` for
+   ES256 and AES-GCM (both FOSS: BSD-3 and MIT). WebAuthn is verified by a
+   small in-repo implementation (CBOR reader + ES256) rather than a WebAuthn
+   library: passkeys on iPhone are ES256 with `none` attestation, and fewer
+   dependencies means less to audit.
+9. Default `ATRIUM_TRUSTED_PROXIES` is loopback and Docker's 172.16.0.0/12
+   only, not the whole LAN, and `ATRIUM_TRUSTED_PROXY_AUTH` refuses to start
+   without an explicit proxy list: otherwise any LAN host could claim an
+   identity.
+10. Wake-on-LAN from Docker uses an optional macvlan override rather than
+   `network_mode: host`, because host networking does not mix with
+   Coolify's Traefik routing.
+11. A setup code is spent when it is redeemed, before the passkey is made.
+   If that enrolment then fails, restarting the gateway (still no device)
+   prints a new code.

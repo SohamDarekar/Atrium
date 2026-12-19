@@ -1,0 +1,28 @@
+# Atrium: the gateway serving the web app. See docs/PWA.md (Deployment).
+#
+# Works with Coolify's Docker Compose build pack: set the domain
+# https://atrium.sohamdarekar.dev on the "atrium" service and Coolify's
+# Traefik terminates TLS and proxies to port 8080.
+#
+# Wake-on-LAN needs the container on the LAN itself (a broadcast does not
+# cross Docker's NAT). Add docker-compose.wol.yml for that.
+services:
+  atrium:
+    build: .
+    image: atrium:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ATRIUM_DATA_DIR: /data
+      PORT: "8080"
+    volumes:
+      - atrium-data:/data
+    expose:
+      - "8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  atrium-data:

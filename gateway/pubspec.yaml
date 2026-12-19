@@ -1,0 +1,20 @@
+name: atrium_gateway
+description: >
+  The Atrium Gateway: serves the Atrium web app and does for it what the
+  Android app's dart:io layer does (forwarding to services, TLS control,
+  Wake-on-LAN), behind a passkey lock. See docs/PWA.md.
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  crypto: ^3.0.3
+  gateway_protocol:
+  pointycastle: ^4.0.0
+  shelf: ^1.4.1
+  shelf_router: ^1.1.4
+
+dev_dependencies:
+  test: ^1.25.0

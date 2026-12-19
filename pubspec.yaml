@@ -19,6 +19,7 @@ dependency_overrides:
 
 workspace:
   - app
+  - gateway
   - packages/core_models
   - packages/core_storage
   - packages/core_networking

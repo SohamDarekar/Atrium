@@ -70,6 +70,8 @@ desktop.ini
 # Secrets - defense in depth
 *.env
 .env.*
+!.env.example
+/data/
 *.secret
 *.local.json
 google-services.json
