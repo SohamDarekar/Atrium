@@ -135,7 +135,7 @@ static ones per request; session flows live in each service package.
 | Tautulli | `?apikey=` query | passes in target URL (as on Android) |
 | Tracearr | `Authorization: Bearer` | passes through |
 | Jellyfin, Emby | user/pass → token, `X-Emby-Authorization` / `X-Emby-Token` | passes through |
-| Plex | `X-Plex-Token`; plex.tv PIN sign-in (`plex_account_api.dart`) | plex.tv on public allow-list |
+| Plex | `X-Plex-Token`; plex.tv PIN sign-in (`plex_account_api.dart`) | out of scope (decision 14) |
 | Navidrome | Subsonic `u`/`t`/`s` query params | in URL |
 | qBittorrent | `/api/v2/auth/login` → `SID` / `QBT_SID_<port>` cookie; checks `Origin`/`Referer` | cookie relay + forbidden-header relay |
 | Deluge | `auth.login` JSON-RPC → `_session_id` cookie | cookie relay |
@@ -187,7 +187,7 @@ Per-service status is filled in during phase 5 (table in section 8).
    `ATRIUM_TRUSTED_PROXY_AUTH` (identity header from Authelia / Cloudflare
    Access, only honoured from `ATRIUM_TRUSTED_PROXIES`) and
    `ATRIUM_ALLOWED_CIDRS`.
-5. **Plex sign-in**: PIN id persisted in Hive before leaving for
+5. **Plex sign-in** (out of scope, decision 14): PIN id persisted in Hive before leaving for
    `app.plex.tv`; polling resumes on `visibilitychange`; `plex.tv/link`
    fallback kept.
 6. **Custom headers**: unchanged; forbidden names ride `X-Atrium-Fwd-Headers`.
@@ -197,7 +197,7 @@ Per-service status is filled in during phase 5 (table in section 8).
 
 | APK feature | PWA | Kind |
 | --- | --- | --- |
-| 32 services | transport via forwarder | Gateway |
+| The 10 services in scope (decision 14) | transport via forwarder | Gateway |
 | Dual-URL + Force modes + cache | `/gw/resolve` | Gateway |
 | Connection tester | same screen, probes via gateway | Gateway |
 | Activity polling | same intervals; paused while hidden | Native web |
@@ -405,9 +405,8 @@ Done:
   Jellyfin (AuthenticateByName, Sessions) added with "Test connection" and
   shown on the dashboard. Gateway logs checked: no keys or passwords.
 
-Left: Plex PIN sign-in (plex.tv through the public allow-list,
-`visibilitychange`), artwork through the forwarder, the bare `Dio()` sites
-(plex.tv account, Letterboxd, update checker, rTorrent).
+Left: artwork through the forwarder, the bare `Dio()` sites the scope
+needs (Letterboxd share intake, update checker).
 
 ## 10. Decisions taken on the owner's behalf
 
@@ -453,3 +452,9 @@ Left: Plex PIN sign-in (plex.tv through the public allow-list,
    already keeps key bytes out of reach of script and backups; a PRF layer
    would need a passkey prompt at every launch, even with the lock off. To
    revisit in phase 8, behind the Face ID lock only.
+14. **Scope (owner's decision, 2026-12-19):** the web build is verified for
+   ten services only: Jellyfin, qBittorrent, Glances, Prowlarr, Radarr,
+   Sonarr, Seerr, Navidrome, slskd, gluetun. No Plex: plex.tv is no longer
+   on the gateway's public allow-list (`ATRIUM_PUBLIC_HOSTS` can add it
+   back). The other services still compile and are unchanged on Android,
+   but are not checked on the web.

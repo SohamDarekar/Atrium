@@ -9,14 +9,12 @@ import 'instances.dart';
 import 'net_policy.dart';
 import 'upstream.dart';
 
-/// Hosts the app talks to that are not one of the user's instances: plex.tv
-/// sign-in, TMDB / TheTVDB / fanart.tv artwork, the update check, and
-/// Letterboxd short links. Reached without any instance credential or
+/// Hosts the app talks to that are not one of the user's instances: TMDB /
+/// TheTVDB / fanart.tv artwork (Seerr, Radarr, Sonarr posters), the update
+/// check, and Letterboxd links shared to Atrium. Plex is not used in this
+/// deployment, so plex.tv is not listed (add it with ATRIUM_PUBLIC_HOSTS). Reached without any instance credential or
 /// custom header, over https, at public addresses only.
 const Set<String> defaultPublicHosts = <String>{
-  'plex.tv',
-  'app.plex.tv',
-  'clients.plex.tv',
   'image.tmdb.org',
   'artworks.thetvdb.com',
   'assets.fanart.tv',
