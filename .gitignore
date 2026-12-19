@@ -85,8 +85,7 @@ lcov.info
 flutter_*.log
 adb_logs.txt
 
-# Web is not a build target
-app/web/
+# The web target is the iPhone PWA (docs/PWA.md); its sources are tracked.
 
 # Stray debug scripts (this is a Dart/Flutter repo)
 *.py
