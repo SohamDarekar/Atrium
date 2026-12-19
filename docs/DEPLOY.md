@@ -78,6 +78,22 @@ The build uses `BUILDPLATFORM` for the Flutter stage, so with BuildKit
 (Coolify's default) an arm64 server builds natively. The legacy builder
 falls back to `linux/amd64`.
 
+## Faster deploys without a registry
+
+Coolify rebuilds the image, Flutter included, on every deploy (10 to 15
+minutes). To deploy in seconds, build the image on your own machine and
+load it on the server over SSH:
+
+```sh
+tool/ship_image.sh <ssh-host>     # builds atrium:local and loads it there
+```
+
+Then set Coolify's compose location to `/docker-compose.prebuilt.yml`
+(same settings, but `image: atrium:local` with `pull_policy: never`) and
+redeploy. For an update: pull the new code, run the script again, and
+redeploy. The script builds for this machine's CPU; for an arm64 server
+from an x86 machine, run it with `PLATFORM=linux/arm64`.
+
 ## Plain Docker behind Traefik
 
 ```yaml

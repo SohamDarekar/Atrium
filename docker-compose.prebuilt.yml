@@ -1,0 +1,39 @@
+# Atrium, run from an image built elsewhere and loaded on the server, so a
+# deploy takes seconds instead of a full Flutter build. Make and send the
+# image with tool/ship_image.sh; see docs/DEPLOY.md.
+#
+# Works with Coolify's Docker Compose build pack: set the domain
+# https://atrium.sohamdarekar.dev on the "atrium" service and Coolify's
+# Traefik terminates TLS and proxies to port 8080.
+services:
+  atrium:
+    image: atrium:local
+    pull_policy: never
+    restart: unless-stopped
+    # Optional .env for plain `docker compose`; on Coolify, fill in the
+    # variables below in the UI instead (it lists them from this file).
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      ATRIUM_DATA_DIR: /data
+      PORT: "8080"
+      ATRIUM_PUBLIC_URL: ${ATRIUM_PUBLIC_URL:?set ATRIUM_PUBLIC_URL}
+      ATRIUM_DATA_KEY: ${ATRIUM_DATA_KEY:?set ATRIUM_DATA_KEY}
+      ATRIUM_TRUSTED_PROXIES: ${ATRIUM_TRUSTED_PROXIES:-}
+      ATRIUM_ALLOWED_CIDRS: ${ATRIUM_ALLOWED_CIDRS:-}
+      ATRIUM_SETUP_TOKEN: ${ATRIUM_SETUP_TOKEN:-}
+      ATRIUM_TRUSTED_PROXY_AUTH: ${ATRIUM_TRUSTED_PROXY_AUTH:-}
+      ATRIUM_PUBLIC_HOSTS: ${ATRIUM_PUBLIC_HOSTS:-}
+      ATRIUM_FONT_PROXY: ${ATRIUM_FONT_PROXY:-on}
+    volumes:
+      - atrium-data:/data
+    expose:
+      - "8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  atrium-data:
