@@ -1,6 +1,6 @@
 # Atrium as an installable web app (PWA) for iPhone
 
-Status: **Phase 4 done (transport, sign-in, artwork)**. This file is the plan, the record of
+Status: **Phase 5 done (all ten services verified)**. This file is the plan, the record of
 every decision taken along the way, and the place where iOS forced a
 fallback. It is updated at the end of every phase.
 
@@ -281,9 +281,29 @@ Compose build pack behind Traefik with TLS for `atrium.sohamdarekar.dev`.
 
 ## 8. Per-service verification (phase 5)
 
-| Service | Auth | Quirks | Status |
-| --- | --- | --- | --- |
-| *(filled in phase 5)* | | | |
+Scope: the owner's ten services (decision 14). Each was run as a real
+container behind the gateway (Docker network, LAN-style hostnames), added
+through the real Add service form in Chromium with a virtual passkey,
+"Test connection" run, saved, and its dashboard / detail calls watched at
+the gateway. Versions: the images' `latest` on 2026-12-19.
+
+| Service | Auth tested | Requests seen through the gateway | Quirks | Status |
+| --- | --- | --- | --- | --- |
+| Sonarr | API key (`X-Api-Key`) | system/status, calendar, series, history, mediacover poster | poster renders on the dashboard | ✅ |
+| Radarr | API key | system/status, calendar, movie, history | | ✅ |
+| Prowlarr | API key | system/status | | ✅ |
+| qBittorrent 5 | username + password (cookie session) | auth/login (204), sync/maindata | needed `RelayCookieJar` (cookie_jar is a no-op under dart2js) | ✅ |
+| Jellyfin | username + password (AuthenticateByName) | AuthenticateByName, Sessions | playback opens Jellyfin itself (deep link, phase 6) | ✅ |
+| Seerr | API key; Jellyfin account sign-in (cookie session) | auth/me, settings/public, request/count, request, auth/jellyfin | both sign-in modes work | ✅ |
+| Navidrome | username + password (Subsonic token) | rest/ping.view | "Open web" uses the instance URL (phase 6) | ✅ |
+| slskd | none (auth off); API key optional | application, transfers/downloads | | ✅ |
+| Glances 5 | none | api/5: core, cpu, percpu, sensors, mem, memswap, network, fs, uptime, gpu | | ✅ |
+| gluetun | API key (`X-API-Key`) | v1/vpn/status, v1/publicip/ip | recent gluetun refuses unauthenticated control-server calls (401) unless its auth config allows them; same on Android | ✅ |
+
+What this covers: GET, form POST, JSON POST, cookie sessions, API-key and
+token headers, artwork. Writes (pause a torrent, request a title, ...) use
+the same transport and methods; they are re-checked on the phone in
+phase 7.
 
 ## 9. Progress log
 
