@@ -1,0 +1,299 @@
+# Atrium as an installable web app (PWA) for iPhone
+
+Status: **Phase 1 (recon and plan)**. This file is the plan, the record of
+every decision taken along the way, and the place where iOS forced a
+fallback. It is updated at the end of every phase.
+
+Target: `https://atrium.sohamdarekar.dev`, installed from Safari with
+Add to Home Screen, standalone, usable from home Wi-Fi and from mobile data.
+
+## 1. Why a plain `flutter build web` does not work
+
+| Limit | Where it bites in this codebase |
+| --- | --- |
+| No `dart:io` in the browser | 17 non-test files under `lib/` import it (list in section 6) |
+| CORS, mixed content, forbidden headers | Every service is called straight from the phone over `http://LAN` or `https://WAN`; none send CORS headers. qBittorrent, Deluge and Seerr keep sessions in `cookie_jar` jars; JS can neither set `Cookie` nor read `Set-Cookie`. qBittorrent checks `Origin`/`Referer`. |
+| No raw sockets or TLS control | Wake-on-LAN is UDP broadcast; mTLS presents a `.p12` per request; "allow self-signed" is a per-host `badCertificateCallback`. None exist in a browser. |
+| No background execution on iOS | Home screen widget refresh (`workmanager`). Out of scope by decision. |
+
+## 2. Architecture
+
+```
+iPhone (installed PWA, Flutter web)
+   |  HTTPS, same origin
+   v
+Atrium Gateway (Dart, shelf; container on the homelab, behind Traefik/Coolify)
+   |-- /                 the Flutter web build (static, with CSP)
+   |-- /gw/auth/*        setup code, passkey enrolment, passkey sign-in, devices
+   |-- /gw/instances     the allow-list: instance origins + TLS flags per device set
+   |-- /gw/resolve       LAN/WAN decision (the real ConnectionResolver probe)
+   |-- /gw/fwd           forwarder: the browser's stand-in for dart:io HttpClient
+   |-- /gw/wol           magic packet via core_networking's wol.dart
+   |-- /gw/certs/*       client certificate, encrypted at rest, used for upstream mTLS
+   |-- /gw/push/*        Web Push subscriptions (VAPID)
+   |-- /gw/share/*       queue fed by the iOS "Send to Atrium" Shortcut
+   v
+Sonarr, Radarr, qBittorrent, Plex, ... (LAN or WAN URLs, unchanged)
+```
+
+The gateway lives in a new workspace package `gateway/` and imports
+`core_models` and the pure-Dart parts of `core_networking` (`wol.dart`'s
+packet builder, the resolver algorithm, the redirect rule). Flutter-only
+code is not pulled into it: `core_networking` depends on Flutter
+(Riverpod, connectivity_plus), so the gateway gets its own copies of the
+few `dart:io` routines where importing the package would drag Flutter into a
+`dart compile exe` build. Where code is copied the original file is named in
+a comment so the two can be diffed.
+
+### 2.1 Transport seam: `GatewayHttpClientAdapter`
+
+Every service builds its Dio through `DioFactory.create`, or (Jellyfin, Emby,
+qBittorrent, Deluge, Seerr, Glances, Beszel, dashdot) builds its own Dio and
+then calls `configureTlsAdapter`. Both paths go through
+`packages/core_networking/lib/src/tls_client.dart`. That is the seam:
+
+- `tls_client.dart` becomes a facade with conditional exports
+  (`tls_client_io.dart` byte-for-byte today's code, `tls_client_web.dart`).
+- On web, `configureTlsAdapter` **always** installs `GatewayHttpClientAdapter`
+  (wrapping Dio's `BrowserHttpClientAdapter`), whatever the TLS flags say.
+  No service changes needed to route through the gateway, because every
+  client already calls it. Services that build their own Dio without calling
+  it are found by grep in phase 4 and given the one call.
+- The adapter rewrites each request to `POST|GET|... /gw/fwd`, putting the
+  real URL in `X-Atrium-Target`, the instance id in `X-Atrium-Instance`
+  (carried in `RequestOptions.extra`, set by `DioFactory`), and moves every
+  header a browser refuses to set (`Cookie`, `Origin`, `Referer`, `Host`,
+  `User-Agent`, `Connection`, `Content-Length` excluded) into
+  `X-Atrium-Fwd-Headers` (base64 JSON).
+- On the way back it unpacks `X-Atrium-Set-Cookie` into the response's own
+  `set-cookie` header list **before** the interceptors run. Dio's
+  `CookieManager` is a plain interceptor that reads `set-cookie` and writes
+  `cookie`, so qBittorrent, Deluge and Seerr keep their own `CookieJar`
+  exactly as on Android and need no changes beyond `seerr_session.dart`'s
+  `HttpHeaders.cookieHeader` constant (a `dart:io` import replaced by the
+  string `'cookie'`).
+- `X-Atrium-Resolved` (`local` / `external`) is exposed for the connection
+  tester.
+
+### 2.2 Routing (LAN/WAN parity)
+
+The decision is taken by the machine that makes the connection, which on web
+is the gateway. `ConnectionResolver` keeps its public API; on web its probe
+is replaced by `POST /gw/resolve {instanceId, localUrl, externalUrl, mode,
+allowSelfSigned, useClientCert}`. The gateway runs the same algorithm (1.5 s
+probe, any HTTP status counts as reachable, 5 min TTL, Force modes honoured
+exactly) and caches per instance, since it sits on one network. The client
+keeps its own TTL cache and still drops it on `connectivity_plus` changes
+(online/offline is all a browser reports), so the UI's Local/External
+indicator and the connection tester behave as on Android.
+
+Consequence worth stating plainly: with the gateway at home, Auto will almost
+always pick the LAN URL even when the phone is on 5G, because the gateway
+can reach it. That is the correct reading of "the LAN URL is reachable" and
+it is the faster path. Force-External still sends traffic out to the WAN URL
+and back in, which is useful to test the public route.
+
+"Direct mode" (browser calls a public, CORS-enabled HTTPS instance without the
+gateway) is an off-by-default per-instance flag added in phase 6.
+
+### 2.3 SSRF protection
+
+- `/gw/fwd` with `X-Atrium-Instance` only forwards to the scheme+host+port of
+  that instance's registered local or external URL. Instances are registered
+  by the client on profile save (`PUT /gw/instances`, ids, origins and TLS
+  flags only, never secrets).
+- `/gw/fwd` without an instance (artwork from TMDB, plex.tv sign-in, update
+  check, Letterboxd short links) goes only to a fixed public allow-list:
+  `plex.tv`, `app.plex.tv`, `clients.plex.tv`, `image.tmdb.org`,
+  `api.github.com`, `boxd.it`, `letterboxd.com`, `artworks.thetvdb.com`,
+  `assets.fanart.tv`, plus `ATRIUM_PUBLIC_HOSTS`. For these hosts the
+  resolved address must be public (no RFC1918, loopback, link-local,
+  CGNAT, ULA, or metadata `169.254.169.254`) and no instance credentials or
+  custom headers are forwarded.
+- Every target also refuses the gateway's own public host. Redirects are
+  never followed by the gateway for non-instance targets; for instance
+  targets only within the same origin (the `SameHostRedirectInterceptor`
+  rule, applied always, not only with a client cert).
+- Requests, bodies and responses are size-capped (default 64 MiB up,
+  256 MiB down, streamed). Logs carry method, instance id, host, status and
+  timing only.
+
+## 3. Authentication
+
+### 3.1 What the APK does (inventory)
+
+No Atrium account. Each instance carries one `InstanceAuth` variant
+(`apiKey`, `userPass`, `plexToken`, `cookieLogin`), stored outside Hive in
+the secure store under `instance:<id>:<field>`. `AuthInterceptor` applies the
+static ones per request; session flows live in each service package.
+
+| Service | Auth scheme (APK) | Transport notes for the gateway |
+| --- | --- | --- |
+| Sonarr, Radarr, Lidarr, Prowlarr, Bazarr | `X-Api-Key` | header passes through |
+| Seerr | `X-Api-Key`, or sign-in as Seerr / Jellyfin / Emby user → `connect.sid` cookie (`seerr_session.dart`) | cookie relay |
+| Ombi | `ApiKey` header | passes through |
+| Tautulli | `?apikey=` query | passes in target URL (as on Android) |
+| Tracearr | `Authorization: Bearer` | passes through |
+| Jellyfin, Emby | user/pass → token, `X-Emby-Authorization` / `X-Emby-Token` | passes through |
+| Plex | `X-Plex-Token`; plex.tv PIN sign-in (`plex_account_api.dart`) | plex.tv on public allow-list |
+| Navidrome | Subsonic `u`/`t`/`s` query params | in URL |
+| qBittorrent | `/api/v2/auth/login` → `SID` / `QBT_SID_<port>` cookie; checks `Origin`/`Referer` | cookie relay + forbidden-header relay |
+| Deluge | `auth.login` JSON-RPC → `_session_id` cookie | cookie relay |
+| Transmission | optional Basic + `X-Transmission-Session-Id` 409 handshake | status 409 and header pass unchanged |
+| rTorrent | optional Basic, XML-RPC | passes through |
+| aria2 | `token:<secret>` as first JSON-RPC param | body |
+| slskd | optional `X-Api-Key` | passes through |
+| SABnzbd | `?apikey=` + `output=json` | in URL |
+| NZBGet | Basic, JSON-RPC | passes through |
+| Glances | optional Basic | passes through |
+| Speedtest Tracker | `Authorization: Bearer` | passes through |
+| MySpeed | `password` / `x-password` headers | passes through |
+| Beszel | PocketBase user/pass → token | passes through |
+| dashdot | none | — |
+| Gluetun | optional `X-API-Key` | passes through |
+| AdGuard Home | optional Basic; anonymous health probe; one request at a time after a refusal | logic is client-side, unchanged |
+| Technitium | `Authorization: Bearer` / `token=` | passes through |
+| Cleanuparr | `X-Api-Key` | passes through |
+| Gotify | `X-Gotify-Key` (client token) | passes through |
+| Unraid | API key header, GraphQL | passes through |
+
+Per-service status is filled in during phase 5 (table in section 8).
+
+### 3.2 What the PWA does
+
+1. **Per-instance credentials**: unchanged UX and code. All flows run in the
+   client through the forwarder.
+2. **Secure storage on web** (`secure_storage_web.dart`, same
+   `AtriumSecureStorage` API): AES-GCM 256 with a **non-extractable**
+   WebCrypto key kept in IndexedDB; ciphertext + IV per key in IndexedDB.
+   `flutter_secure_storage`'s web backend (key in localStorage) is not used.
+   If WebAuthn PRF is available (feature-detected at runtime, see section 5)
+   and Face ID unlock is on, the data key is wrapped with an HKDF of the PRF
+   output, so the secrets cannot be decrypted before Face ID. Settings >
+   About says which mode is active. Without PRF the APK's own threat model
+   applies (Keystore keys are not biometric-bound either).
+3. **Biometric unlock** (`biometric_gate_web.dart`): WebAuthn assertion with
+   `userVerification: "required"` against the gateway's passkey. The same
+   Face ID prompt unlocks the UI and opens the gateway session. Toggle greyed
+   out when `isUserVerifyingPlatformAuthenticatorAvailable()` is false.
+4. **Gateway lock** (required because it is internet-facing): one-time setup
+   code (printed to container logs, or `ATRIUM_SETUP_TOKEN`), then passkey
+   enrolment; code burned. More devices are enrolled from Settings with a
+   fresh code; devices can be revoked. Session cookie `__Host-atrium_s`,
+   `Secure; HttpOnly; SameSite=Strict; Path=/`, CSRF double-submit token on
+   every state-changing `/gw/*` route. With Face ID unlock on: 15 min idle
+   lifetime, renewed while used. With it off: 30 days, renewed on use; a new
+   device or an expired session still needs a passkey. Optional
+   `ATRIUM_TRUSTED_PROXY_AUTH` (identity header from Authelia / Cloudflare
+   Access, only honoured from `ATRIUM_TRUSTED_PROXIES`) and
+   `ATRIUM_ALLOWED_CIDRS`.
+5. **Plex sign-in**: PIN id persisted in Hive before leaving for
+   `app.plex.tv`; polling resumes on `visibilitychange`; `plex.tv/link`
+   fallback kept.
+6. **Custom headers**: unchanged; forbidden names ride `X-Atrium-Fwd-Headers`.
+7. **Profile export/import**: JSON unchanged.
+
+## 4. Feature parity map
+
+| APK feature | PWA | Kind |
+| --- | --- | --- |
+| 32 services | transport via forwarder | Gateway |
+| Dual-URL + Force modes + cache | `/gw/resolve` | Gateway |
+| Connection tester | same screen, probes via gateway | Gateway |
+| Activity polling | same intervals; paused while hidden | Native web |
+| Artwork with auth headers | fetched through `/gw/fwd` with headers → bytes → `Image.memory`, cached in Cache API | Gateway |
+| Self-signed trust / mTLS | enforced by gateway | Gateway |
+| Wake-on-LAN | `/gw/wol` (needs `network_mode: host`) | Gateway |
+| Secure storage | WebCrypto + IndexedDB (+PRF) | Native web |
+| Biometric unlock | WebAuthn platform passkey | Native web |
+| Hive | `hive_ce` IndexedDB backend | Native web |
+| Profile import/export | `file_picker` bytes; Blob download / `navigator.share` file | Native web |
+| Share torrent / title into Atrium | iOS Shortcut → `/gw/share` → confirm sheet on open (or push) | Fallback |
+| `magnet:` from Safari | Shortcut + bookmarklet | Fallback |
+| `atrium://` links | `https://…/link/<path>?<query>` + handoff page | Fallback |
+| Launcher shortcuts | in-app quick-launch sheet + per-service `/link/<service>` home-screen bookmarks | Fallback |
+| Home screen widget | **out of scope**, hidden on web | — |
+| Service notifications | Web Push (VAPID), opt-in per category | Native web |
+| App badge | `navigator.setAppBadge` (active downloads) | Native web |
+| Dynamic color | Atrium seed (as iOS APK) | Native web |
+| Plex/Jellyfin/Emby deep links | iOS URL schemes, UA-based platform helper | Native web |
+| Update check | gateway `/gw/version` + service-worker "reload" | Native web |
+| Connectivity | `connectivity_plus` web (online/offline) | Native web |
+
+## 5. WebKit / iOS Safari findings (to re-check on device in phase 7)
+
+Sources checked 2026-12-19; anything marked *verify* is confirmed on a real
+iPhone in phase 7 and this table updated.
+
+| Feature | Finding | Design consequence |
+| --- | --- | --- |
+| Home Screen web apps | iOS 26: every site added to the Home Screen opens as a web app by default; manifest is honoured | standalone display works |
+| Web Push | iOS/iPadOS 16.4+, Home Screen apps only; Declarative Web Push since Safari 18.4 | use it, require install first |
+| Badging API | iOS 16.4+, Home Screen apps only | use it |
+| Web Share Target | not supported (WebKit bug 194593 open) | Shortcut fallback |
+| `registerProtocolHandler` | not supported in Safari incl. iOS | Shortcut + bookmarklet fallback |
+| Manifest `shortcuts` | no evidence of support on iOS | ship them anyway (harmless; Android/desktop use them) + in-app fallback |
+| WebAuthn platform passkeys | supported (Face ID / iCloud Keychain) | gateway lock + biometric gate |
+| WebAuthn PRF | reported working for platform passkeys from iOS 18; problems on cross-device and some security keys | runtime feature-detect, fall back to non-extractable key; *verify* |
+| `navigator.storage.persist()` | supported since Safari 15.2; Home Screen apps have their own ITP day counter | call on every launch, show result |
+| Script-set cookies | capped at 7 days in Home Screen apps; server-set first-party cookies are not | session cookie is set by the gateway (`HttpOnly`) |
+
+Sources: WebKit blog "Web Push for Web Apps on iOS and iPadOS"
+(webkit.org/blog/13878), "Badging for Home Screen Web Apps"
+(webkit.org/blog/14112), "WebKit Features in Safari 26.0"
+(webkit.org/blog/17333), "Updates to Storage Policy" (webkit.org/?p=14403),
+WebKit bug 194593 (Web Share Target), caniuse
+`mdn-api_navigator_registerprotocolhandler_scheme_parameter_magnet`, Apple
+developer forums threads 733413 and 774112 (PRF).
+
+## 6. Files that change
+
+`dart:io` importers under `lib/` (from grep):
+
+| File | Plan |
+| --- | --- |
+| `core_networking/.../tls_client.dart` | facade → `_io` (today's code) / `_web` (gateway adapter) |
+| `core_networking/.../self_signed_cert_trust.dart` | split `AtriumHttpOverrides` into `_io`; registry stays shared |
+| `core_networking/.../client_certificate.dart` | `SecurityContext` parts into `_io`; web validates via gateway |
+| `core_networking/.../wol.dart` | `buildMagicPacket` shared; `sendWol` `_io` / `_web` (`/gw/wol`) |
+| `core_networking/.../rate_limit_interceptor.dart` | `HttpDate.parse` → `package:http_parser`-free local parser |
+| `core_ui/.../easy_refresh_wrapper.dart` | `Platform.environment` → `kIsWeb` guard |
+| `core_ui/.../atrium_network_image.dart` | IO client into `_io`; web loads via forwarder |
+| `service_{emby,plex,jellyfin}/.../*_deep_link.dart` | `Platform.isAndroid` → shared platform helper |
+| `service_seerr/.../seerr_session.dart` | `HttpHeaders.cookieHeader` → `'cookie'` |
+| `app/.../bootstrap.dart` | `HttpOverrides`, Workmanager, HomeWidget behind `_io`/`_web` |
+| `app/.../home_widget/*` | web stubs only |
+| `app/.../profile_io.dart` | bytes import, Blob export on web |
+| `app/.../screens/client_certificate_screen.dart` | upload to gateway on web |
+| `app/.../screens/settings_screen.dart` | custom theme image via bytes on web; widget settings hidden |
+
+Plugins: `local_auth`, `home_widget`, `workmanager`, `path_provider` and the
+`flutter_secure_storage` web backend are kept out of web code paths behind
+conditional imports. `file_picker`, `url_launcher`, `cached_network_image`,
+`connectivity_plus`, `palette_generator_plus`, `m3e_design`,
+`progress_indicator_m3e` are checked in phase 2.
+
+## 7. Deployment (summary; full guide in phase 8)
+
+One container (`gateway` serves the web build), `network_mode: host` for
+Wake-on-LAN broadcast, volume `/data`, env in `.env.example`. Coolify Docker
+Compose build pack behind Traefik with TLS for `atrium.sohamdarekar.dev`.
+
+## 8. Per-service verification (phase 5)
+
+| Service | Auth | Quirks | Status |
+| --- | --- | --- | --- |
+| *(filled in phase 5)* | | | |
+
+## 9. Decisions taken on the owner's behalf
+
+1. Branch `feat/pwa` off `development`; one commit per phase.
+2. No Flutter SDK on the dev machine: builds and tests run in
+   `ghcr.io/cirruslabs/flutter:3.41.9` (the version CI pins).
+3. LAN/WAN decision via `/gw/resolve` rather than per request, so
+   `DioFactory`'s base-URL model and the UI indicators stay as they are.
+4. Same-origin redirect rule applied to every forwarded instance request,
+   not only mTLS ones (safer; a cross-host redirect is surfaced as the 3xx).
+5. Non-instance hosts (TMDB, plex.tv, GitHub, Letterboxd) go through a fixed
+   public allow-list with public-IP checks rather than straight from the
+   browser, because CanvasKit needs CORS for images and most do not send it.
