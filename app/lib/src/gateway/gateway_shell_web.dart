@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../client_certificate.dart';
 import '../preferences.dart';
 import 'passkey_unlock_web.dart';
 
@@ -95,6 +96,8 @@ class _GatewayShellState extends ConsumerState<GatewayShell> {
     } on Object {
       // A request to an instance retries the registration on its own.
     }
+    // The gateway holds the client certificate; only now can it be asked.
+    unawaited(ref.read(clientCertificateProvider.notifier).reload());
     if (!mounted) return;
     setState(() {
       _stage = _Stage.ready;

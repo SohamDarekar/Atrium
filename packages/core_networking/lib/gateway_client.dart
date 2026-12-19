@@ -4,5 +4,6 @@
 library;
 
 export 'src/gateway_allow_list_web.dart';
+export 'src/gateway_certificate_store_web.dart';
 export 'src/gateway_client_web.dart';
 export 'src/gateway_transport_web.dart' show gatewayUnauthenticated;

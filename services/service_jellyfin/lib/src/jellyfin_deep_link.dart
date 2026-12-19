@@ -1,6 +1,8 @@
-import 'package:core_networking/core_networking.dart' show isAndroidApp;
+import 'package:core_networking/core_networking.dart'
+    show browserUrl, isAndroidApp, isWebBuild;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'jellyfin_client.dart';
 
@@ -43,6 +45,18 @@ Future<void> launchJellyfinDeepLink(
       }
       return;
     }
+  }
+
+  // Web (the iPhone app): open the item in Jellyfin's own web player. The
+  // phone has no package to launch, and Jellyfin's web UI plays anything
+  // the server can serve.
+  if (isWebBuild) {
+    final String base = browserUrl(client.baseUrl.toString());
+    final String root = base.endsWith('/') ? base : '$base/';
+    final Uri page = Uri.parse(
+      '${root}web/#/details?id=${Uri.encodeComponent(itemId)}',
+    );
+    if (await launchUrl(page, mode: LaunchMode.externalApplication)) return;
   }
 
   if (context.mounted) {

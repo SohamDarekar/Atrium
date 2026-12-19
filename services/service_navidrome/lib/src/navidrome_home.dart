@@ -1,4 +1,5 @@
 import 'package:core_models/core_models.dart';
+import 'package:core_networking/core_networking.dart' show browserUrl;
 import 'package:core_router/core_router.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
@@ -59,7 +60,9 @@ class _NavidromeHomeState extends ConsumerState<NavidromeHome> {
             : (widget.instance.localUrl.isNotEmpty
                 ? widget.instance.localUrl
                 : widget.instance.externalUrl);
-    final String url = rawUrl.trim();
+    // Web: the external URL when there is one (the resolver's pick is what
+    // the gateway reaches, not necessarily the phone).
+    final String url = browserUrl(rawUrl.trim());
     if (url.isEmpty) return;
     final Uri? uri = Uri.tryParse(url);
     if (uri != null) {

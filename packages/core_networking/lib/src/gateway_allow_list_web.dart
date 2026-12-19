@@ -50,6 +50,32 @@ class GatewayAllowList {
     return _push();
   }
 
+  /// The external URL of the instance one of whose URLs [url] is under,
+  /// if it has one, with the rest of [url]'s path kept.
+  static String? externalFor(String url) {
+    final Uri? u = Uri.tryParse(url);
+    if (u == null || !u.hasAuthority) return null;
+    for (final Instance i in <Instance>[..._profiles.values, ..._extra.values]) {
+      final String ext = i.externalUrl.trim();
+      if (ext.isEmpty) continue;
+      for (final String raw in <String>[i.localUrl, ext]) {
+        final Uri? base = Uri.tryParse(raw.trim());
+        if (base == null || base.origin != u.origin) continue;
+        final String bp = base.path.endsWith('/') ? base.path : '${base.path}/';
+        final String up = u.path.endsWith('/') ? u.path : '${u.path}/';
+        if (!up.startsWith(bp)) continue;
+        final String rest = u.path.length > base.path.length
+            ? u.path.substring(base.path.replaceAll(RegExp(r'/$'), '').length)
+            : '';
+        final String e = ext.endsWith('/') ? ext.substring(0, ext.length - 1) : ext;
+        return Uri.parse('$e$rest')
+            .replace(query: u.hasQuery ? u.query : null, fragment: u.hasFragment ? u.fragment : null)
+            .toString();
+      }
+    }
+    return null;
+  }
+
   /// Forgets what was pushed, e.g. after signing in again on a gateway that
   /// was reset.
   static void reset() => _pushed = <String, String>{};

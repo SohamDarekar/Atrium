@@ -4,10 +4,12 @@ import 'package:core_networking/core_networking.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Where the client certificate is kept. Overridden in tests.
+/// Where the client certificate is kept: secure storage on Android, the
+/// Atrium Gateway on the web. Overridden in tests.
 final Provider<ClientCertificateStore> clientCertificateStoreProvider =
     Provider<ClientCertificateStore>(
-  (Ref ref) => ClientCertificateStore(AtriumSecureStorage()),
+  (Ref ref) =>
+      gatewayCertificateStore() ?? ClientCertificateStore(AtriumSecureStorage()),
 );
 
 /// The client certificate the app presents for mutual TLS, or null.
@@ -38,7 +40,19 @@ class ClientCertificateController extends Notifier<ClientCertificate?> {
       fileName: fileName,
     );
     await ref.read(clientCertificateStoreProvider).save(cert);
-    _apply(cert);
+    _apply(certificateKeptAfterImport(cert));
+  }
+
+  /// Reads the saved certificate again. The web build calls it after
+  /// signing in to the gateway, which holds the certificate there and
+  /// cannot be asked before.
+  Future<void> reload() async {
+    final ClientCertificate? cert =
+        await loadClientCertificate(ref.read(clientCertificateStoreProvider));
+    if (cert?.fileName != state?.fileName ||
+        cert?.importedAt != state?.importedAt) {
+      _apply(cert);
+    }
   }
 
   Future<void> remove() async {

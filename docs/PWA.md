@@ -1,6 +1,6 @@
 # Atrium as an installable web app (PWA) for iPhone
 
-Status: **Phase 5 done (all ten services verified)**. This file is the plan, the record of
+Status: **Phase 6 in progress**. This file is the plan, the record of
 every decision taken along the way, and the place where iOS forced a
 fallback. It is updated at the end of every phase.
 
@@ -495,3 +495,14 @@ Done:
    networking: one less raw-socket path into the LAN. The web app hides
    the Wake-on-LAN screen and dashboard widget; profiles keep their
    `wolDevices` (JSON format unchanged), and Android is unchanged.
+16. **No Web Push.** The APK has no notifications; its only background
+   feature is the home-screen widget, which is out of scope. Push would
+   have nothing to mirror, so `/gw/push` is not built and no VAPID keys
+   are needed. (`ATRIUM_VAPID_*` in `.env.example` is unused; removed in
+   phase 8.)
+17. Client certificate on the web: the `.p12` and its password go only to
+   the gateway (`GatewayCertificateStore`), which opens and seals it; the
+   browser keeps a stand-in with the file name only, reloaded after
+   sign-in.
+18. "Open in browser" on the web uses the instance's external URL when it
+   has one (`browserUrl`); Jellyfin items open in Jellyfin's web UI.

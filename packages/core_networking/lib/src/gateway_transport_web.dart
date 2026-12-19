@@ -7,7 +7,9 @@ import 'package:dio_web_adapter/dio_web_adapter.dart';
 import 'package:gateway_protocol/gateway_protocol.dart';
 import 'package:web/web.dart' as web;
 
+import 'client_certificate.dart';
 import 'gateway_allow_list_web.dart';
+import 'gateway_certificate_store_web.dart';
 import 'gateway_codec.dart';
 import 'relay_cookie_jar.dart';
 
@@ -112,3 +114,17 @@ String? readCsrfCookie() {
 /// Makes sure the gateway will forward to [instance] before a request to it.
 Future<void> ensureGatewayAllows(Instance instance) =>
     GatewayAllowList.ensure(instance);
+
+/// The gateway keeps the client certificate in the web build.
+ClientCertificateStore? gatewayCertificateStore() => GatewayCertificateStore();
+
+/// After an import the browser keeps only a stand-in (no file, no password).
+ClientCertificate certificateKeptAfterImport(ClientCertificate c) =>
+    GatewayCertificateStore.standInFor(c);
+
+/// The URL to open in the browser for an instance address the resolver
+/// picked. On the web the resolver's choice is what the gateway can reach,
+/// often the LAN address, which the phone cannot open when it is away from
+/// home: so the instance's external URL wins when it has one.
+String browserUrl(String resolvedUrl) =>
+    GatewayAllowList.externalFor(resolvedUrl) ?? resolvedUrl;
