@@ -41,6 +41,9 @@ Future<void> main(List<String> args) async {
     poweredByHeader: null,
   );
   server.autoCompress = true;
+  if (!config.upstreamOverrides.isEmpty) {
+    stdout.writeln('Upstream overrides: ${config.upstreamOverrides}');
+  }
   stdout.writeln('Atrium Gateway $gatewayVersion on '
       '${config.bindAddress}:${config.port} for ${config.origin}');
   ProcessSignal.sigterm.watch().listen((_) async {

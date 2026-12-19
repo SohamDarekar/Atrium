@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 import 'net_policy.dart';
+import 'overrides.dart';
 
 /// Gateway settings, read from the environment (see `.env.example`).
 class GatewayConfig {
@@ -22,7 +23,8 @@ class GatewayConfig {
     this.maxUploadBytes = 64 * 1024 * 1024,
     this.maxDownloadBytes = 256 * 1024 * 1024,
     this.fontProxy = true,
-  });
+    UpstreamOverrides? upstreamOverrides,
+  }) : upstreamOverrides = upstreamOverrides ?? UpstreamOverrides.none;
 
   /// Reads the environment. Throws [StateError] naming what is missing.
   factory GatewayConfig.fromEnvironment([Map<String, String>? env]) {
@@ -61,6 +63,13 @@ class GatewayConfig {
       throw StateError('ATRIUM_TRUSTED_PROXY_AUTH needs ATRIUM_TRUSTED_PROXIES '
           '(the address of the proxy that sets the header)');
     }
+    final UpstreamOverrides overrides;
+    try {
+      overrides = UpstreamOverrides.parse(get('ATRIUM_UPSTREAM_OVERRIDES'));
+    } on FormatException catch (e) {
+      throw StateError('ATRIUM_UPSTREAM_OVERRIDES: ${e.message} '
+          '(${e.source})');
+    }
     int mb(String k, int fallback) =>
         (int.tryParse(get(k) ?? '') ?? fallback) * 1024 * 1024;
 
@@ -86,6 +95,7 @@ class GatewayConfig {
       maxUploadBytes: mb('ATRIUM_MAX_UPLOAD_MB', 64),
       maxDownloadBytes: mb('ATRIUM_MAX_DOWNLOAD_MB', 256),
       fontProxy: get('ATRIUM_FONT_PROXY') != 'off',
+      upstreamOverrides: overrides,
     );
   }
 
@@ -117,6 +127,9 @@ class GatewayConfig {
   /// Fetch Flutter's fallback fonts from fonts.gstatic.com server-side
   /// (`ATRIUM_FONT_PROXY=off` to disable: missing glyphs then stay blank).
   final bool fontProxy;
+
+  /// Where to connect for some upstream names (`ATRIUM_UPSTREAM_OVERRIDES`).
+  final UpstreamOverrides upstreamOverrides;
 
   /// The WebAuthn relying party id: the public host.
   String get rpId => publicUrl.host;

@@ -34,13 +34,19 @@ class Gateway {
     Future<List<InternetAddress>> Function(String host)? lookup,
     DateTime Function()? clock,
     int authBurst = 10,
+    SecurityContext Function()? upstreamTrustRoots,
   })  : _log = log ?? _stdoutLog,
         _clock = clock,
         _authLimit = RateLimiter(capacity: authBurst.toDouble(), refillPerSecond: 0.2) {
     store = JsonStore(config.dataDir, DataBox(config.dataKey));
     registry = InstanceRegistry(store);
     vault = CertificateVault(store);
-    clients = UpstreamClients(registry, vault);
+    clients = UpstreamClients(
+      registry,
+      vault,
+      overrides: config.upstreamOverrides,
+      trustRoots: upstreamTrustRoots,
+    );
     auth = AuthService(
       store: store,
       verifier: WebAuthnVerifier(rpId: config.rpId, origin: config.origin),

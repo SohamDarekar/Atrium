@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'crypto_box.dart';
 import 'instances.dart';
+import 'overrides.dart';
 import 'store.dart';
 
 /// The client certificate, kept sealed in the store and presented to the
@@ -88,10 +89,20 @@ class CertificateVault {
 /// (`SelfSignedCertTrust` is host-scoped too). The certificate is presented
 /// only by clients built for an instance that opted in.
 class UpstreamClients {
-  UpstreamClients(this._registry, this._vault);
+  UpstreamClients(
+    this._registry,
+    this._vault, {
+    UpstreamOverrides? overrides,
+    SecurityContext Function()? trustRoots,
+  })  : _overrides = overrides ?? UpstreamOverrides.none,
+        _trustRoots = trustRoots;
 
   final InstanceRegistry _registry;
   final CertificateVault _vault;
+  final UpstreamOverrides _overrides;
+
+  /// Tests only: the roots to trust instead of the system's.
+  final SecurityContext Function()? _trustRoots;
   final Map<String, HttpClient> _clients = <String, HttpClient>{};
   int _builtFor = -1;
 
@@ -122,21 +133,61 @@ class UpstreamClients {
     required bool selfSigned,
     required bool cert,
   }) {
-    final HttpClient c = HttpClient(
-      context: cert ? _vault.context() : SecurityContext(withTrustedRoots: true),
-    )
+    final SecurityContext context = (cert ? _vault.context() : null) ??
+        _trustRoots?.call() ??
+        SecurityContext(withTrustedRoots: true);
+    final HttpClient c = HttpClient(context: context)
       ..autoUncompress = true
       ..idleTimeout = const Duration(seconds: 15)
       ..userAgent = null;
+    final bool Function(X509Certificate, String, int) accept;
     if (public) {
-      c.badCertificateCallback = (X509Certificate _, String __, int ___) => false;
+      accept = (X509Certificate _, String __, int ___) => false;
     } else if (selfSigned) {
-      c.badCertificateCallback = (X509Certificate _, String __, int ___) => true;
+      accept = (X509Certificate _, String __, int ___) => true;
     } else {
-      c.badCertificateCallback = (X509Certificate _, String host, int __) =>
+      accept = (X509Certificate _, String host, int __) =>
           _trustedHosts().contains(host.toLowerCase());
     }
+    c.badCertificateCallback = accept;
+    // Public hosts always connect as DNS says; overrides are for instances.
+    if (!public && !_overrides.isEmpty) {
+      c.connectionFactory = (Uri url, String? proxyHost, int? proxyPort) =>
+          _connect(url, context, accept);
+    }
     return c;
+  }
+
+  /// Opens the socket for [url]: at the override target when one matches,
+  /// with TLS still negotiated for, and validated against, the URL's own
+  /// host name.
+  Future<ConnectionTask<Socket>> _connect(
+    Uri url,
+    SecurityContext context,
+    bool Function(X509Certificate, String, int) accept,
+  ) async {
+    final bool secure = url.scheme == 'https';
+    final int port = url.hasPort ? url.port : (secure ? 443 : 80);
+    bool onBad(X509Certificate cert) => accept(cert, url.host, port);
+    final UpstreamTarget? to = _overrides.targetFor(url.host);
+    if (to == null) {
+      return secure
+          ? SecureSocket.startConnect(url.host, port, context: context, onBadCertificate: onBad)
+          : Socket.startConnect(url.host, port);
+    }
+    final ConnectionTask<Socket> raw = await Socket.startConnect(to.host, to.port);
+    if (!secure) return raw;
+    return ConnectionTask.fromSocket<Socket>(
+      raw.socket.then(
+        (Socket s) => SecureSocket.secure(
+          s,
+          host: url.host,
+          context: context,
+          onBadCertificate: onBad,
+        ),
+      ),
+      raw.cancel,
+    );
   }
 
   Set<String> _trustedHosts() => <String>{

@@ -129,6 +129,28 @@ Coolify. The gateway already sends HSTS, CSP and the other security
 headers, so Traefik needs no header middleware. Do not add one that
 rewrites `Content-Security-Policy`.
 
+## Services behind the same proxy, on private names
+
+If your services use names like `https://sonarr.sohamdarekar.dev`, and a
+wildcard DNS record points them at this server's own Tailscale address,
+the Atrium container cannot connect to them that way. Traffic from the
+server to its own tailnet IP does not pass through `tailscale serve`, and
+Coolify's proxy listens on 127.0.0.1 only. Coolify's proxy is attached to
+Atrium's Docker network, though, so tell the gateway to connect there:
+
+```
+ATRIUM_UPSTREAM_OVERRIDES=pulse.sohamdarekar.dev=direct;*.sohamdarekar.dev=coolify-proxy:443
+```
+
+Only the socket goes to `coolify-proxy`. TLS and the Host header keep the
+service's own name, so the wildcard certificate is validated normally.
+`direct` exempts a name on another machine (here `pulse`, on the
+EliteDesk), which the gateway reaches over Tailscale as DNS says. A new
+`<name>.sohamdarekar.dev` service needs no change: add it in the app
+with that URL as its only (external) URL. The override never makes a
+name reachable on its own. Only instances you have registered are
+forwarded.
+
 ## Optional layers
 
 - **Only your own networks**: `ATRIUM_ALLOWED_CIDRS=100.64.0.0/10` (your

@@ -9,6 +9,7 @@ export 'src/font_proxy.dart';
 export 'src/forwarder.dart';
 export 'src/instances.dart';
 export 'src/net_policy.dart';
+export 'src/overrides.dart';
 export 'src/rate_limit.dart';
 export 'src/resolver.dart';
 export 'src/server.dart';

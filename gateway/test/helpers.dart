@@ -18,6 +18,8 @@ Gateway makeGateway({
   int maxUpload = 1024 * 1024,
   DateTime Function()? clock,
   int authBurst = 1000,
+  UpstreamOverrides? overrides,
+  SecurityContext Function()? upstreamTrustRoots,
 }) {
   final Directory dir = Directory.systemTemp.createTempSync('atrium_gw_');
   Directory('${dir.path}/web').createSync();
@@ -31,11 +33,13 @@ Gateway makeGateway({
       webRoot: '${dir.path}/web',
       setupToken: setupToken,
       maxUploadBytes: maxUpload,
+      upstreamOverrides: overrides,
     ),
     log: (String l) => logs?.add(l),
     lookup: lookup,
     clock: clock,
     authBurst: authBurst,
+    upstreamTrustRoots: upstreamTrustRoots,
   );
 }
 
