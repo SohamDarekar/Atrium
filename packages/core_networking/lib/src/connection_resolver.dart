@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:meta/meta.dart';
 
 import 'client_certificate.dart';
+import 'gateway_transport.dart';
 import 'network_fingerprint.dart';
 import 'tls_client.dart';
 
@@ -96,6 +97,11 @@ class ConnectionResolver {
   /// non-null `Uri` even if both URLs are blank - callers should validate
   /// instances before they get here.
   Future<Uri> resolve(Instance instance) async {
+    // Web: the gateway forwards only to instances registered with it, and
+    // an instance being added or just edited may not be yet.
+    if (usesGateway) {
+      await ensureGatewayAllows(instance);
+    }
     final Uri? local = _tryParse(instance.localUrl);
     final Uri? external = _tryParse(instance.externalUrl);
 

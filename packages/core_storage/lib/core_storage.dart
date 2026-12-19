@@ -9,4 +9,5 @@ export 'package:hive_ce_flutter/hive_flutter.dart';
 export 'src/add_choices.dart';
 export 'src/biometric_gate.dart';
 export 'src/hive_setup.dart';
+export 'src/secret_backend.dart';
 export 'src/secure_storage.dart';

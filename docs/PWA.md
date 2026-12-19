@@ -1,6 +1,6 @@
 # Atrium as an installable web app (PWA) for iPhone
 
-Status: **Phase 3 done (gateway core)**. This file is the plan, the record of
+Status: **Phase 4 in progress (transport, sign-in; Sonarr, qBittorrent, Jellyfin verified)**. This file is the plan, the record of
 every decision taken along the way, and the place where iOS forced a
 fallback. It is updated at the end of every phase.
 
@@ -374,6 +374,41 @@ final image `distroless/cc-debian12:nonroot`, `HEALTHCHECK` via
 `--healthcheck`. `docker-compose.yml` (read-only root, no capabilities) and
 `docker-compose.wol.yml` (macvlan on the LAN for Wake-on-LAN).
 
+### Phase 4: transport and sign-in (in progress)
+
+Done:
+
+- `GatewayShell` (web only, `app/lib/src/gateway/`): first-device setup with
+  the setup code, enrolling further devices with a code from an enrolled
+  one, passkey sign-in, and a sign-in sheet over the app when the session
+  ends (app state kept underneath).
+- Face ID lock on the web = passkey sign-in (`PasskeyUnlock`, installed as
+  `BiometricGate.webDelegate`). With the lock on, sessions are short; with
+  it off, 30 days. Challenges are fetched ahead so the prompt is raised
+  straight from the tap.
+- Secrets on the web: `WebCryptoSecretBackend`, AES-256-GCM under a
+  non-extractable `CryptoKey` in IndexedDB, name as AAD.
+  `flutter_secure_storage`'s web backend (key in localStorage) is not used.
+- Allow-list: every profile's instances are registered after sign-in and
+  on every profile change; `ConnectionResolver.resolve` registers an
+  instance that is new or edited (e.g. "Test connection" while adding)
+  before the first request to it.
+- Session cookies: `cookie_jar` stores nothing under dart2js (verified: it
+  returns no cookies for any URL in a dart2js build, while the same code
+  works on the VM), so `dio_cookie_manager` cannot hold qBittorrent's or
+  Deluge's session. `GatewayHttpClientAdapter` keeps its own
+  `RelayCookieJar` per client instead (host-only / Domain / Path / expiry /
+  Secure, tested on the VM).
+- End to end in Chromium (virtual platform authenticator), real containers
+  behind the gateway: setup → passkey → reload keeps session → passkey
+  sign-in; Sonarr (API key), qBittorrent 5 (cookie login, `maindata`),
+  Jellyfin (AuthenticateByName, Sessions) added with "Test connection" and
+  shown on the dashboard. Gateway logs checked: no keys or passwords.
+
+Left: Plex PIN sign-in (plex.tv through the public allow-list,
+`visibilitychange`), artwork through the forwarder, the bare `Dio()` sites
+(plex.tv account, Letterboxd, update checker, rTorrent).
+
 ## 10. Decisions taken on the owner's behalf
 
 1. Branch `feat/pwa` off `development`; one commit per phase.
@@ -410,3 +445,11 @@ final image `distroless/cc-debian12:nonroot`, `HEALTHCHECK` via
 11. A setup code is spent when it is redeemed, before the passkey is made.
    If that enrolment then fails, restarting the gateway (still no device)
    prints a new code.
+12. No separate web resolver: on the web, `ConnectionResolver`'s LAN probe
+   already goes through the forwarder, so its verdict means "the gateway
+   can reach the LAN URL", which is the question that matters there.
+   `/gw/resolve` stays for the iOS Shortcut and tools.
+13. PRF-derived storage key not done yet: the non-extractable IndexedDB key
+   already keeps key bytes out of reach of script and backups; a PRF layer
+   would need a passkey prompt at every launch, even with the lock off. To
+   revisit in phase 8, behind the Face ID lock only.

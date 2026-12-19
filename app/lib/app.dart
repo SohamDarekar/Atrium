@@ -9,8 +9,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'src/home_widget/home_widget_entry.dart';
 import 'src/custom_theme_providers.dart';
+import 'src/gateway/gateway_shell.dart';
+import 'src/home_widget/home_widget_entry.dart';
 import 'src/launcher_shortcuts/launcher_shortcuts_publisher.dart';
 import 'src/preferences.dart';
 import 'src/router.dart';
@@ -124,16 +125,21 @@ class AtriumApp extends ConsumerWidget {
                     isDark ? Brightness.light : Brightness.dark,
                 systemNavigationBarContrastEnforced: false,
               ),
-              child: TorrentShareListener(
-                child: _BiometricLockGate(
-                  child: ColoredBox(
-                    color: navColor,
-                    child: SafeArea(
-                      top: false,
-                      left: false,
-                      right: false,
-                      bottom: true,
-                      child: child ?? const SizedBox.shrink(),
+              // Web build: nothing works before the gateway knows this
+              // device, so its setup and sign-in come first. A pass-through
+              // on Android.
+              child: GatewayShell(
+                child: TorrentShareListener(
+                  child: _BiometricLockGate(
+                    child: ColoredBox(
+                      color: navColor,
+                      child: SafeArea(
+                        top: false,
+                        left: false,
+                        right: false,
+                        bottom: true,
+                        child: child ?? const SizedBox.shrink(),
+                      ),
                     ),
                   ),
                 ),

@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:core_models/core_models.dart';
 import 'package:dio/dio.dart';
 import 'package:dio_web_adapter/dio_web_adapter.dart';
 import 'package:gateway_protocol/gateway_protocol.dart';
 import 'package:web/web.dart' as web;
 
+import 'gateway_allow_list_web.dart';
 import 'gateway_codec.dart';
+import 'relay_cookie_jar.dart';
 
 /// Whether HTTP goes through the Atrium Gateway (web build only).
 const bool usesGateway = true;
@@ -27,9 +30,11 @@ final StreamController<void> gatewayUnauthenticated =
 /// Sends every request to `/gw/fwd` on the page's own origin with the real
 /// target in headers (see `gateway_protocol`), then restores the upstream's
 /// status, Location, WWW-Authenticate and Set-Cookie before Dio's
-/// interceptors run. So `CookieManager` keeps reading `set-cookie` and
-/// writing `cookie` exactly as on Android, and Transmission's 409 handshake
-/// sees the real 409.
+/// interceptors run, so Transmission's 409 handshake sees the real 409 and
+/// code reading `set-cookie` sees it. Session cookies are kept by the
+/// adapter itself in a [RelayCookieJar] (one per client, as each client has
+/// its own jar on Android), because `cookie_jar` stores nothing under
+/// dart2js.
 ///
 /// Requests to the page's own origin (the gateway's own API) pass through
 /// untouched.
@@ -38,6 +43,7 @@ class GatewayHttpClientAdapter implements HttpClientAdapter {
       : _inner = inner ?? BrowserHttpClientAdapter();
 
   final HttpClientAdapter _inner;
+  final RelayCookieJar _jar = RelayCookieJar();
 
   static String get _origin => web.window.location.origin;
 
@@ -51,15 +57,33 @@ class GatewayHttpClientAdapter implements HttpClientAdapter {
     if (target.hasScheme && '${target.scheme}://${target.authority}' == _origin) {
       return _inner.fetch(options, requestStream, cancelFuture);
     }
+    // Dio's own `cookie` header (from code that sets one itself), plus this
+    // client's session cookies.
+    String? callerCookie;
+    options.headers.removeWhere((String k, dynamic v) {
+      if (k.toLowerCase() != 'cookie') return false;
+      if (v != null && '$v'.isNotEmpty) callerCookie = '$v';
+      return true;
+    });
+    final String? cookie = _jar.merge(target, callerCookie);
+    final RequestOptions withCookies =
+        cookie == null ? options : (options.copyWith()..headers['cookie'] = cookie);
     final RequestOptions viaGateway = toGatewayRequest(
-      options,
+      withCookies,
       gatewayOrigin: _origin,
       csrfToken: readCsrfCookie(),
     );
     final ResponseBody raw =
         await _inner.fetch(viaGateway, requestStream, cancelFuture);
     try {
-      return fromGatewayResponse(raw);
+      final ResponseBody body = fromGatewayResponse(raw);
+      final List<String>? set = body.headers['set-cookie'];
+      if (set != null && set.isNotEmpty) {
+        // The gateway followed any same-origin redirects itself; cookies
+        // from them belong to the same origin and paths under it.
+        _jar.save(target, set);
+      }
+      return body;
     } on GatewayFailure catch (failure) {
       if (failure.code == GatewayError.unauthenticated) {
         gatewayUnauthenticated.add(null);
@@ -84,3 +108,7 @@ String? readCsrfCookie() {
   }
   return null;
 }
+
+/// Makes sure the gateway will forward to [instance] before a request to it.
+Future<void> ensureGatewayAllows(Instance instance) =>
+    GatewayAllowList.ensure(instance);

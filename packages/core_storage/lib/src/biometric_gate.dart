@@ -1,4 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:local_auth/local_auth.dart';
+
+/// Stands in for `local_auth` where it has no implementation (the web
+/// build, where the app installs a passkey-backed one at start-up).
+abstract interface class UnlockDelegate {
+  Future<bool> isAvailable();
+  Future<bool> authenticate(String reason);
+}
 
 /// Optional biometric / device-credential unlock at app launch.
 ///
@@ -18,9 +26,16 @@ class BiometricGate {
 
   final LocalAuthentication _auth;
 
+  /// The unlock used on the web instead of `local_auth`. Null there means
+  /// no unlock is available.
+  static UnlockDelegate? webDelegate;
+
   /// True if the device has any usable biometric / device-credential method
   /// enrolled. Settings UI grays out the toggle when this is false.
   Future<bool> isAvailable() async {
+    if (kIsWeb) {
+      return await webDelegate?.isAvailable() ?? false;
+    }
     final bool supported = await _auth.isDeviceSupported();
     if (!supported) {
       return false;
@@ -34,6 +49,9 @@ class BiometricGate {
   /// [reason] is shown to the user in the system prompt - keep it short and
   /// concrete ("Unlock Atrium").
   Future<bool> authenticate({String reason = 'Unlock Atrium'}) async {
+    if (kIsWeb) {
+      return await webDelegate?.authenticate(reason) ?? false;
+    }
     try {
       return await _auth.authenticate(
         localizedReason: reason,
