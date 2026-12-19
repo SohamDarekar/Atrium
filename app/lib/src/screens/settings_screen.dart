@@ -5,6 +5,7 @@ import 'package:core_storage/core_storage.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -141,16 +142,18 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const Divider(),
           const _SectionHeader('Network'),
-          ListTile(
-            leading: const Icon(Icons.bolt_outlined),
-            title: const Text('Wake-on-LAN'),
-            subtitle: Text(
-              wolCount == 0
-                  ? 'No devices configured'
-                  : '$wolCount device${wolCount == 1 ? '' : 's'} configured',
+          // Not in the web app: no UDP from a browser (docs/PWA.md).
+          if (!kIsWeb)
+            ListTile(
+              leading: const Icon(Icons.bolt_outlined),
+              title: const Text('Wake-on-LAN'),
+              subtitle: Text(
+                wolCount == 0
+                    ? 'No devices configured'
+                    : '$wolCount device${wolCount == 1 ? '' : 's'} configured',
+              ),
+              onTap: () => pushScreen<void>(context, const WakeOnLanScreen()),
             ),
-            onTap: () => pushScreen<void>(context, const WakeOnLanScreen()),
-          ),
           ListTile(
             leading: const Icon(Icons.dns_outlined),
             title: const Text('Saved addresses'),

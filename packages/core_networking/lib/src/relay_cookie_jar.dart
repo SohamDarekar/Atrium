@@ -50,7 +50,7 @@ class RelayCookieJar {
       return hostOk && _pathMatches(path, c.path);
     }).toList()
       ..sort(
-          (_StoredCookie a, _StoredCookie b) => b.path.length - a.path.length);
+          (_StoredCookie a, _StoredCookie b) => b.path.length - a.path.length,);
     if (match.isEmpty) return null;
     return match.map((_StoredCookie c) => '${c.name}=${c.value}').join('; ');
   }

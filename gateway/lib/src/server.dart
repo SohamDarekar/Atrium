@@ -20,7 +20,6 @@ import 'static_site.dart';
 import 'store.dart';
 import 'upstream.dart';
 import 'webauthn.dart';
-import 'wol.dart' as wol;
 
 /// The gateway's version, reported by `/gw/health`.
 const String gatewayVersion = '0.1.0';
@@ -32,15 +31,9 @@ class Gateway {
     this.config, {
     void Function(String line)? log,
     Future<List<InternetAddress>> Function(String host)? lookup,
-    Future<void> Function({
-      required String mac,
-      required String broadcastAddress,
-      required int port,
-    })? sendWol,
     DateTime Function()? clock,
     int authBurst = 10,
   })  : _log = log ?? _stdoutLog,
-        _sendWol = sendWol,
         _authLimit = RateLimiter(capacity: authBurst.toDouble(), refillPerSecond: 0.2) {
     store = JsonStore(config.dataDir, DataBox(config.dataKey));
     registry = InstanceRegistry(store);
@@ -69,11 +62,6 @@ class Gateway {
 
   final GatewayConfig config;
   final void Function(String) _log;
-  final Future<void> Function({
-    required String mac,
-    required String broadcastAddress,
-    required int port,
-  })? _sendWol;
 
   late final JsonStore store;
   late final InstanceRegistry registry;
@@ -116,7 +104,6 @@ class Gateway {
       ..get('/gw/instances', _authed(_listInstances, csrf: false))
       ..put('/gw/instances', _authed(_putInstances))
       ..post('/gw/resolve', _authed(_resolve))
-      ..post('/gw/wol', _authed(_wol))
       ..get('/gw/certs', _authed(_certInfo, csrf: false))
       ..put('/gw/certs', _authed(_certPut))
       ..delete('/gw/certs', _authed(_certDelete))
@@ -433,28 +420,6 @@ class Gateway {
       'url': res.url?.toString(),
       'resolved': res.local ? 'local' : 'external',
     });
-  }
-
-  Future<Response> _wol(Request r) async {
-    final Map<String, dynamic> b = await _body(r);
-    final String mac = '${b['mac'] ?? ''}';
-    final String bc = '${b['broadcast'] ?? '255.255.255.255'}';
-    final int port = b['port'] is int ? b['port'] as int : 9;
-    try {
-      await (_sendWol?.call(mac: mac, broadcastAddress: bc, port: port) ??
-          wol.sendWol(
-            mac: mac,
-            broadcastAddress: bc,
-            port: port,
-            bindAddress: config.wolInterface,
-          ));
-    } on FormatException catch (e) {
-      return _json(400, <String, String>{'error': e.message});
-    } on SocketException catch (e) {
-      return _json(502, <String, String>{'error': e.message});
-    }
-    _log('wol sent');
-    return _json(200, <String, bool>{'ok': true});
   }
 
   Response _certInfo(Request r) => _json(200, vault.describe());

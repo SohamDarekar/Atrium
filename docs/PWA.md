@@ -28,7 +28,6 @@ Atrium Gateway (Dart, shelf; container on the homelab, behind Traefik/Coolify)
    |-- /gw/instances     the allow-list: instance origins + TLS flags per device set
    |-- /gw/resolve       LAN/WAN decision (the real ConnectionResolver probe)
    |-- /gw/fwd           forwarder: the browser's stand-in for dart:io HttpClient
-   |-- /gw/wol           magic packet via core_networking's wol.dart
    |-- /gw/certs/*       client certificate, encrypted at rest, used for upstream mTLS
    |-- /gw/push/*        Web Push subscriptions (VAPID)
    |-- /gw/share/*       queue fed by the iOS "Send to Atrium" Shortcut
@@ -203,7 +202,7 @@ Per-service status is filled in during phase 5 (table in section 8).
 | Activity polling | same intervals; paused while hidden | Native web |
 | Artwork with auth headers | fetched through `/gw/fwd` with headers → bytes → `Image.memory`, cached in Cache API | Gateway |
 | Self-signed trust / mTLS | enforced by gateway | Gateway |
-| Wake-on-LAN | `/gw/wol` (needs `network_mode: host`) | Gateway |
+| Wake-on-LAN | not offered on the web (decision 15) | - |
 | Secure storage | WebCrypto + IndexedDB (+PRF) | Native web |
 | Biometric unlock | WebAuthn platform passkey | Native web |
 | Hive | `hive_ce` IndexedDB backend | Native web |
@@ -255,7 +254,7 @@ developer forums threads 733413 and 774112 (PRF).
 | `core_networking/.../tls_client.dart` | facade → `_io` (today's code) / `_web` (gateway adapter) |
 | `core_networking/.../self_signed_cert_trust.dart` | split `AtriumHttpOverrides` into `_io`; registry stays shared |
 | `core_networking/.../client_certificate.dart` | `SecurityContext` parts into `_io`; web validates via gateway |
-| `core_networking/.../wol.dart` | `buildMagicPacket` shared; `sendWol` `_io` / `_web` (`/gw/wol`) |
+| `core_networking/.../wol.dart` | `sendWol` `_io` / `_web` (web: unsupported, decision 15) |
 | `core_networking/.../rate_limit_interceptor.dart` | `HttpDate.parse` → `package:http_parser`-free local parser |
 | `core_ui/.../easy_refresh_wrapper.dart` | `Platform.environment` → `kIsWeb` guard |
 | `core_ui/.../atrium_network_image.dart` | IO client into `_io`; web loads via forwarder |
@@ -275,8 +274,9 @@ conditional imports. `file_picker`, `url_launcher`, `cached_network_image`,
 
 ## 7. Deployment (summary; full guide in phase 8)
 
-One container (`gateway` serves the web build), `network_mode: host` for
-Wake-on-LAN broadcast, volume `/data`, env in `.env.example`. Coolify Docker
+One container (`gateway` serves the web build) on Docker's normal
+networking, read-only root, no capabilities, volume `/data`, env in
+`.env.example`. Coolify Docker
 Compose build pack behind Traefik with TLS for `atrium.sohamdarekar.dev`.
 
 ## 8. Per-service verification (phase 5)
@@ -296,7 +296,7 @@ Compose build pack behind Traefik with TLS for `atrium.sohamdarekar.dev`.
   (`*_io.dart` keeps the old code, `*_web.dart` is the browser half):
   `tls_client`, `self_signed_cert_trust` (`AtriumHttpOverrides`),
   `client_certificate` (`SecurityContext` as the `ClientCertificateContext`
-  extension), `wol` (`sendWol` → `/gw/wol` on web), `atrium_network_image`'s
+  extension), `wol` (`sendWol`, unsupported on web), `atrium_network_image`'s
   certificate client, `easy_refresh_wrapper`, the three deep-link helpers
   (new `isAndroidApp` / `isIOSDevice` helpers in `atrium_platform.dart`),
   `bootstrap` (HttpOverrides, Workmanager, HomeWidget), the home-screen
@@ -332,7 +332,6 @@ Compose build pack behind Traefik with TLS for `atrium.sohamdarekar.dev`.
 | `GET/PUT /gw/instances` | session + CSRF | the allow-list (no credentials, user info stripped) |
 | `POST /gw/resolve` | session + CSRF | LAN/WAN verdict |
 | `* /gw/fwd` | session + CSRF, rate limit | the forwarder |
-| `POST /gw/wol` | session + CSRF | magic packet |
 | `GET/PUT/DELETE /gw/certs` | session + CSRF | client certificate (metadata out, never the file) |
 | everything else | none | the web app, `index.html` for app routes such as `/link/...` |
 
@@ -372,7 +371,7 @@ platform; gateway cross-compiled with `dart compile exe --target-arch`, so
 one `docker buildx build --platform linux/amd64,linux/arm64` makes both),
 final image `distroless/cc-debian12:nonroot`, `HEALTHCHECK` via
 `--healthcheck`. `docker-compose.yml` (read-only root, no capabilities) and
-`docker-compose.wol.yml` (macvlan on the LAN for Wake-on-LAN).
+
 
 ### Phase 4: transport and sign-in (in progress)
 
@@ -438,7 +437,7 @@ needs (Letterboxd share intake, update checker).
    only, not the whole LAN, and `ATRIUM_TRUSTED_PROXY_AUTH` refuses to start
    without an explicit proxy list: otherwise any LAN host could claim an
    identity.
-10. Wake-on-LAN from Docker uses an optional macvlan override rather than
+10. (Superseded by 15.) Wake-on-LAN from Docker uses an optional macvlan override rather than
    `network_mode: host`, because host networking does not mix with
    Coolify's Traefik routing.
 11. A setup code is spent when it is redeemed, before the passkey is made.
@@ -458,3 +457,8 @@ needs (Letterboxd share intake, update checker).
    on the gateway's public allow-list (`ATRIUM_PUBLIC_HOSTS` can add it
    back). The other services still compile and are unchanged on Android,
    but are not checked on the web.
+15. **No Wake-on-LAN (owner's decision, 2026-12-19).** The gateway has no
+   `/gw/wol` route and sends no packets, so it needs no host or macvlan
+   networking: one less raw-socket path into the LAN. The web app hides
+   the Wake-on-LAN screen and dashboard widget; profiles keep their
+   `wolDevices` (JSON format unchanged), and Android is unchanged.

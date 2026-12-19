@@ -18,11 +18,6 @@ Gateway makeGateway({
   int maxUpload = 1024 * 1024,
   DateTime Function()? clock,
   int authBurst = 1000,
-  Future<void> Function({
-    required String mac,
-    required String broadcastAddress,
-    required int port,
-  })? sendWol,
 }) {
   final Directory dir = Directory.systemTemp.createTempSync('atrium_gw_');
   Directory('${dir.path}/web').createSync();
@@ -40,7 +35,6 @@ Gateway makeGateway({
     log: (String l) => logs?.add(l),
     lookup: lookup,
     clock: clock,
-    sendWol: sendWol,
     authBurst: authBurst,
   );
 }

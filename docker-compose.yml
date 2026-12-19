@@ -3,9 +3,6 @@
 # Works with Coolify's Docker Compose build pack: set the domain
 # https://atrium.sohamdarekar.dev on the "atrium" service and Coolify's
 # Traefik terminates TLS and proxies to port 8080.
-#
-# Wake-on-LAN needs the container on the LAN itself (a broadcast does not
-# cross Docker's NAT). Add docker-compose.wol.yml for that.
 services:
   atrium:
     build: .

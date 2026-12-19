@@ -87,8 +87,12 @@ class DashboardLayoutController extends Notifier<List<DashboardWidgetConfig>> {
       : null;
 
   @override
-  List<DashboardWidgetConfig> build() =>
-      mergeLayout(decodeLayout(_box?.get(_key)));
+  List<DashboardWidgetConfig> build() => <DashboardWidgetConfig>[
+        for (final DashboardWidgetConfig c
+            in mergeLayout(decodeLayout(_box?.get(_key))))
+          // Drops what this build does not offer (Wake-on-LAN on the web).
+          if (c.kind.isAvailable) c,
+      ];
 
   /// Reorders within the ENABLED subset (the reorderable list only shows
   /// enabled widgets). Disabled entries are re-appended after the enabled

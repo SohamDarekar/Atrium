@@ -16,4 +16,3 @@ export 'src/static_site.dart';
 export 'src/store.dart';
 export 'src/upstream.dart';
 export 'src/webauthn.dart';
-export 'src/wol.dart';

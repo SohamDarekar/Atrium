@@ -1,4 +1,5 @@
 import 'package:core_models/core_models.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 /// The widget types the dashboard board can show, in default display order.
@@ -130,4 +131,8 @@ extension DashboardWidgetKindX on DashboardWidgetKind {
   /// configured" test would call them permanently unconfigured and never show
   /// them.
   bool get isDeviceBacked => this == DashboardWidgetKind.wakeOnLan;
+
+  /// Whether this build offers the widget. The web app has no Wake-on-LAN
+  /// (see docs/PWA.md).
+  bool get isAvailable => !(kIsWeb && this == DashboardWidgetKind.wakeOnLan);
 }

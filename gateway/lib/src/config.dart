@@ -20,7 +20,6 @@ class GatewayConfig {
     this.allowedCidrs = const <Cidr>[],
     this.trustedProxies = const <Cidr>[],
     this.trustedProxyAuthHeader,
-    this.wolInterface,
     this.extraPublicHosts = const <String>{},
     this.maxUploadBytes = 64 * 1024 * 1024,
     this.maxDownloadBytes = 256 * 1024 * 1024,
@@ -83,7 +82,6 @@ class GatewayConfig {
         get('ATRIUM_TRUSTED_PROXIES') ?? '127.0.0.0/8,::1/128,172.16.0.0/12',
       ),
       trustedProxyAuthHeader: proxyAuth,
-      wolInterface: get('ATRIUM_WOL_INTERFACE'),
       extraPublicHosts: (get('ATRIUM_PUBLIC_HOSTS') ?? '')
           .split(RegExp(r'[,\s]+'))
           .where((String s) => s.isNotEmpty)
@@ -118,8 +116,6 @@ class GatewayConfig {
   /// then replaces the passkey session. Only honoured from [trustedProxies].
   final String? trustedProxyAuthHeader;
 
-  /// Local IPv4 address to send Wake-on-LAN from.
-  final String? wolInterface;
   final Set<String> extraPublicHosts;
   final int maxUploadBytes;
   final int maxDownloadBytes;

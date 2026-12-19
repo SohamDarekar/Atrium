@@ -1,47 +1,13 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:atrium_gateway/atrium_gateway.dart';
-import 'package:gateway_protocol/gateway_protocol.dart';
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
 import 'helpers.dart';
 
 void main() {
-  test('magic packet: 6 x FF then the MAC 16 times', () {
-    final List<int> p = buildMagicPacket('aa-bb-cc-dd-ee-ff');
-    expect(p, hasLength(102));
-    expect(p.sublist(0, 6), everyElement(0xFF));
-    expect(p.sublist(6, 12), <int>[0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF]);
-    expect(p.sublist(96), <int>[0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF]);
-    expect(() => buildMagicPacket('nope'), throwsFormatException);
-  });
-
-  test('/gw/wol needs a session and passes the device through', () async {
-    final List<String> sent = <String>[];
-    final Gateway g = makeGateway(sendWol: ({
-      required String mac,
-      required String broadcastAddress,
-      required int port,
-    }) async {
-      sent.add('$mac $broadcastAddress $port');
-    },);
-    final Response anon = await g.handler(gwRequest('POST', '/gw/wol', body: '{}'));
-    expect(anon.statusCode, 401);
-    final ({String cookie, String csrf}) s = signIn(g);
-    final Response ok = await g.handler(gwRequest('POST', '/gw/wol',
-        headers: <String, String>{'cookie': s.cookie, GatewayProtocol.csrfHeader: s.csrf},
-        body: jsonEncode(<String, Object>{
-          'mac': 'AA:BB:CC:DD:EE:FF',
-          'broadcast': '192.168.1.255',
-          'port': 9,
-        }),),);
-    expect(ok.statusCode, 200);
-    expect(sent, <String>['AA:BB:CC:DD:EE:FF 192.168.1.255 9']);
-  });
-
   test('nothing in the data dir is plaintext', () async {
     final Gateway g = makeGateway();
     g.registry.replace(<GatewayInstance>[

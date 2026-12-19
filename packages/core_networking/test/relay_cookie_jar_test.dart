@@ -9,7 +9,7 @@ void main() {
   test('host-only session cookie on a dotless LAN host', () {
     final RelayCookieJar jar = RelayCookieJar()
       ..save(login,
-          <String>['QBT_SID_8080=abc; HttpOnly; SameSite=Strict; path=/']);
+          <String>['QBT_SID_8080=abc; HttpOnly; SameSite=Strict; path=/'],);
     expect(jar.headerFor(data), 'QBT_SID_8080=abc');
     expect(jar.headerFor(Uri.parse('http://other:8080/')), isNull);
     expect(jar.headerFor(Uri.parse('http://sub.qbittorrent:8080/')), isNull);
@@ -21,23 +21,23 @@ void main() {
       ..save(login, <String>[
         'a=1; Path=/',
         'b=2; Path=/api/v2/torrents; Max-Age=60',
-        's=3; Secure'
+        's=3; Secure',
       ])
       ..save(login, <String>['a=9; Path=/']);
     expect(jar.headerFor(data), 'a=9');
     expect(
         jar.headerFor(
-            Uri.parse('http://qbittorrent:8080/api/v2/torrents/info')),
-        'b=2; a=9');
+            Uri.parse('http://qbittorrent:8080/api/v2/torrents/info'),),
+        'b=2; a=9',);
     expect(jar.headerFor(Uri.parse('https://qbittorrent:8080/api/v2/auth/x')),
-        contains('s=3'));
+        contains('s=3'),);
     expect(jar.headerFor(Uri.parse('http://qbittorrent:8080/api/v2/auth/x')),
-        isNot(contains('s=3')));
+        isNot(contains('s=3')),);
     now = now.add(const Duration(minutes: 2));
     expect(
         jar.headerFor(
-            Uri.parse('http://qbittorrent:8080/api/v2/torrents/info')),
-        'a=9');
+            Uri.parse('http://qbittorrent:8080/api/v2/torrents/info'),),
+        'a=9',);
     jar.save(login, <String>['a=; Path=/; Max-Age=0']);
     expect(jar.headerFor(data), isNull);
   });
@@ -47,10 +47,10 @@ void main() {
     final RelayCookieJar jar = RelayCookieJar()
       ..save(u, <String>[
         '_session_id=x; Domain=.home.lan; Path=/',
-        'evil=1; Domain=plex.tv'
+        'evil=1; Domain=plex.tv',
       ]);
     expect(
-        jar.headerFor(Uri.parse('https://other.home.lan/')), '_session_id=x');
+        jar.headerFor(Uri.parse('https://other.home.lan/')), '_session_id=x',);
     expect(jar.headerFor(Uri.parse('https://plex.tv/')), isNull);
   });
 
