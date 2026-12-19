@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:core_networking/core_networking.dart' show isAndroidApp;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -27,7 +26,7 @@ Future<void> launchEmbyDeepLink(
       'emby://items/${Uri.encodeComponent(serverId)}/${Uri.encodeComponent(itemId)}';
   final Uri uri = Uri.parse(urlStr);
 
-  if (Platform.isAndroid) {
+  if (isAndroidApp) {
     try {
       const MethodChannel channel = MethodChannel('app.atrium/launcher');
       final bool launched =

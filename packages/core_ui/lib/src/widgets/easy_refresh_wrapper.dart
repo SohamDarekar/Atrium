@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:io';
 
+import 'package:core_networking/core_networking.dart' show isFlutterTest;
 import 'package:easy_refresh/easy_refresh.dart' as er;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' as material;
@@ -33,7 +33,7 @@ class EasyRefresh extends material.StatelessWidget {
   @override
   material.Widget build(material.BuildContext context) {
     final isTest =
-        kDebugMode && Platform.environment.containsKey('FLUTTER_TEST');
+        kDebugMode && isFlutterTest;
     if (isTest) {
       if (onRefresh == null) return child;
       return material.RefreshIndicator(
@@ -144,7 +144,7 @@ class HeaderLocator extends material.StatelessWidget {
   @override
   material.Widget build(material.BuildContext context) {
     final isTest =
-        kDebugMode && Platform.environment.containsKey('FLUTTER_TEST');
+        kDebugMode && isFlutterTest;
     if (isTest) {
       if (_isSliver) {
         return const material.SliverToBoxAdapter(

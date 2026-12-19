@@ -1,13 +1,12 @@
-import 'dart:io';
-
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:core_networking/core_networking.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:http/http.dart' as http;
-import 'package:http/io_client.dart';
 
 import '../artwork_headers.dart';
+import 'certificate_http_client_io.dart'
+    if (dart.library.js_interop) 'certificate_http_client_web.dart';
 
 /// A network image that carries the instance's configured headers.
 ///
@@ -106,9 +105,7 @@ class CertificateAwareFileService extends FileService {
     http.Client Function()? plainClient,
     http.Client Function(ClientCertificate certificate)? certificateClient,
   })  : _plain = (plainClient ?? http.Client.new)(),
-        _makeCertificateClient = certificateClient ??
-            ((ClientCertificate c) =>
-                IOClient(HttpClient(context: c.context())));
+        _makeCertificateClient = certificateClient ?? certificateHttpClient;
 
   static const int _maxRedirects = 5;
 

@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:core_profile/core_profile.dart';
 import 'package:core_router/core_router.dart';
@@ -8,11 +7,11 @@ import 'package:go_router/go_router.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../client_certificate.dart';
 import '../custom_theme_providers.dart';
 import '../external_links.dart';
+import '../platform/theme_image_store.dart';
 import '../preferences.dart';
 import '../profile_io.dart';
 import '../update_check/app_version.dart';
@@ -400,12 +399,11 @@ class _ThemeSettingsSectionState extends ConsumerState<_ThemeSettingsSection> {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     setState(() => _isExtracting = true);
     try {
-      final File file = File(path);
-      if (!await file.exists()) {
+      if (!await themeImageExists(path)) {
         return;
       }
       final ColorScheme imageScheme = await ColorScheme.fromImageProvider(
-        provider: FileImage(file),
+        provider: themeImageProvider(path),
       );
       final List<Color> rawColors = <Color>{
         imageScheme.primary,
@@ -446,29 +444,20 @@ class _ThemeSettingsSectionState extends ConsumerState<_ThemeSettingsSection> {
       final FilePickerResult? result = await FilePicker.pickFiles(
         type: FileType.image,
       );
-      if (result == null || result.files.single.path == null) {
+      if (result == null || result.files.isEmpty) {
         return;
       }
-      final String filePath = result.files.single.path!;
-      final String originalName = result.files.single.name;
-      final Directory appDir = await getApplicationSupportDirectory();
-
-      // Preserve the original name in the copied wallpaper path
-      final String localPath = '${appDir.path}/$originalName';
-
       // Copy the new image into app storage FIRST so a failed copy never
       // leaves prefs pointing at a file we already deleted.
-      await File(filePath).copy(localPath);
+      final String? localPath = await storeThemeImage(result.files.single);
+      if (localPath == null) {
+        return;
+      }
 
       // Only after the copy succeeds, clean up a previously stored image.
       final String? previousPath = _localImagePath;
       if (previousPath != null && previousPath != localPath) {
-        try {
-          final oldFile = File(previousPath);
-          if (await oldFile.exists()) {
-            await oldFile.delete();
-          }
-        } catch (_) {}
+        await deleteThemeImage(previousPath);
       }
 
       if (!mounted) return;
@@ -751,8 +740,8 @@ class _ThemeSettingsSectionState extends ConsumerState<_ThemeSettingsSection> {
                               maxWidth: 90,
                             ),
                             color: previewColorScheme.surfaceContainerHighest,
-                            child: Image.file(
-                              File(_localImagePath!),
+                            child: Image(
+                              image: themeImageProvider(_localImagePath!),
                               fit: BoxFit.contain,
                               errorBuilder: (context, error, stackTrace) =>
                                   Center(
@@ -781,9 +770,7 @@ class _ThemeSettingsSectionState extends ConsumerState<_ThemeSettingsSection> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              _localImagePath!
-                                  .split(Platform.pathSeparator)
-                                  .last,
+                              themeImageName(_localImagePath!),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

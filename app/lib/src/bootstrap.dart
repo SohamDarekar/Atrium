@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:core_networking/core_networking.dart';
@@ -7,18 +6,17 @@ import 'package:core_profile/core_profile.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
-import 'package:home_widget/home_widget.dart';
-import 'package:workmanager/workmanager.dart';
 
+import 'bootstrap_platform_io.dart'
+    if (dart.library.js_interop) 'bootstrap_platform_web.dart';
 import 'client_certificate.dart';
 import 'connection_cache_store.dart';
-import 'home_widget/home_widget_background.dart';
 import 'preferences.dart';
 
 /// Initializes storage and networking, then returns the Riverpod overrides the
 /// root [ProviderScope] needs. Call once from `main()` before `runApp`.
 Future<List<Override>> bootstrap() async {
-  HttpOverrides.global = AtriumHttpOverrides();
+  installPlatformHooks();
   await initAtriumHive();
   final List<Box<String>> boxes = await Future.wait(<Future<Box<String>>>[
     Hive.openBox<String>(AtriumBoxes.settings),
@@ -44,32 +42,11 @@ Future<List<Override>> bootstrap() async {
     cacheStore: HiveConnectionCacheStore(connectionCacheBox),
   );
   await resolver.start();
-  unawaited(_startHomeWidgets());
+  unawaited(startHomeWidgets());
 
   return <Override>[
     settingsBoxProvider.overrideWithValue(settingsBox),
     profileRepositoryProvider.overrideWithValue(repo),
     connectionResolverProvider.overrideWithValue(resolver),
   ];
-}
-
-/// Schedules the home-screen widgets' background refresh and wires their
-/// refresh button. A failure here never holds up the app.
-Future<void> _startHomeWidgets() async {
-  if (!Platform.isAndroid) {
-    return;
-  }
-  try {
-    await Workmanager().initialize(homeWidgetCallbackDispatcher);
-    await Workmanager().registerPeriodicTask(
-      upcomingWidgetTask,
-      upcomingWidgetTask,
-      frequency: const Duration(minutes: 30),
-      constraints: Constraints(networkType: NetworkType.connected),
-      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
-    );
-    await HomeWidget.registerInteractivityCallback(homeWidgetInteractivity);
-  } catch (_) {
-    // Without it the widget still refreshes whenever the app opens.
-  }
 }

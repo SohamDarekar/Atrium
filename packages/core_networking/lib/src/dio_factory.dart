@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 
 import 'auth_interceptor.dart';
 import 'connection_resolver.dart';
+import 'gateway_codec.dart';
 import 'headers.dart';
 import 'rate_limit_interceptor.dart';
 import 'tls_client.dart';
@@ -55,6 +56,9 @@ class DioFactory {
         // them to typed errors via NetworkException.fromDio in one place.
       ),
     );
+    // Lets the web build's gateway adapter name the instance; unused on
+    // dart:io.
+    dio.options.extra[instanceIdExtra] = instance.id;
 
     // User-configured headers: profile-wide first, instance overrides on key
     // collision. The AuthInterceptor below still wins last for its own keys

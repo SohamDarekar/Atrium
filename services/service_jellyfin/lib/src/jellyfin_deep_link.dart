@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:core_networking/core_networking.dart' show isAndroidApp;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -11,7 +10,7 @@ Future<void> launchJellyfinDeepLink(
   JellyfinClient client,
   String itemId,
 ) async {
-  if (Platform.isAndroid) {
+  if (isAndroidApp) {
     try {
       const MethodChannel channel = MethodChannel('app.atrium/launcher');
 

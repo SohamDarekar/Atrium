@@ -1,6 +1,6 @@
 # Atrium as an installable web app (PWA) for iPhone
 
-Status: **Phase 1 (recon and plan)**. This file is the plan, the record of
+Status: **Phase 2 done (web build compiles and boots)**. This file is the plan, the record of
 every decision taken along the way, and the place where iOS forced a
 fallback. It is updated at the end of every phase.
 
@@ -285,7 +285,38 @@ Compose build pack behind Traefik with TLS for `atrium.sohamdarekar.dev`.
 | --- | --- | --- | --- |
 | *(filled in phase 5)* | | | |
 
-## 9. Decisions taken on the owner's behalf
+## 9. Progress log
+
+### Phase 2: compile (done)
+
+- `flutter build web --release` succeeds; the wasm dry run passes too.
+- The app boots in headless Chromium at 390x844 to the empty dashboard
+  ("No services yet") with no console errors.
+- Every `dart:io` use under `lib/` sits behind a conditional import
+  (`*_io.dart` keeps the old code, `*_web.dart` is the browser half):
+  `tls_client`, `self_signed_cert_trust` (`AtriumHttpOverrides`),
+  `client_certificate` (`SecurityContext` as the `ClientCertificateContext`
+  extension), `wol` (`sendWol` → `/gw/wol` on web), `atrium_network_image`'s
+  certificate client, `easy_refresh_wrapper`, the three deep-link helpers
+  (new `isAndroidApp` / `isIOSDevice` helpers in `atrium_platform.dart`),
+  `bootstrap` (HttpOverrides, Workmanager, HomeWidget), the home-screen
+  widget sync (no-op on web), `profile_io`, the client-certificate picker and
+  the custom-theme wallpaper (`platform/theme_image_store*.dart`: bytes in
+  the settings box on web). `rate_limit_interceptor` uses
+  `package:http_parser`'s `parseHttpDate` instead of `HttpDate`, everywhere.
+- `GatewayHttpClientAdapter` and its pure codec are in already
+  (`gateway_transport*.dart`, `gateway_codec.dart`), with VM tests; it is
+  installed on web by `configureTlsAdapter`, which every instance client
+  already calls. New package `packages/gateway_protocol` holds the wire
+  format shared with the gateway.
+- Android: `flutter test` passes in all 35 workspace packages; analyzer
+  shows no new issues (the 59 remaining are pre-existing, in dashdot and
+  `artwork_headers_test.dart`).
+- WebKit could not be launched headless on the dev machine (Playwright's
+  WebKit build needs an older ICU than Arch ships). Safari-engine checks
+  move to Playwright's Docker image and the real iPhone in phase 7.
+
+## 10. Decisions taken on the owner's behalf
 
 1. Branch `feat/pwa` off `development`; one commit per phase.
 2. No Flutter SDK on the dev machine: builds and tests run in
@@ -297,3 +328,12 @@ Compose build pack behind Traefik with TLS for `atrium.sohamdarekar.dev`.
 5. Non-instance hosts (TMDB, plex.tv, GitHub, Letterboxd) go through a fixed
    public allow-list with public-IP checks rather than straight from the
    browser, because CanvasKit needs CORS for images and most do not send it.
+6. The gateway wraps upstream 3xx and 401 responses (HTTP 200 plus
+   `X-Atrium-Status`, with `Location` / `WWW-Authenticate` moved into
+   `X-Atrium-*` headers). Otherwise the browser would follow a redirect to a
+   LAN address itself, or pop its own Basic-auth dialog. The adapter restores
+   them before Dio's interceptors run.
+7. The gateway matches a forwarded request to an instance by its target
+   origin (longest base path wins, as `ArtworkHeaders` does), not by the
+   instance id the client sends, so the allow-list and TLS flags can't be
+   picked by the client.

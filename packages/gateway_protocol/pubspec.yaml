@@ -1,0 +1,13 @@
+name: gateway_protocol
+description: >
+  The wire format shared by the Atrium web app and the Atrium Gateway: header
+  names, the forbidden-header relay and the Set-Cookie relay. Pure Dart, so
+  the gateway can use it without Flutter.
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.6.0
+
+dev_dependencies:
+  test: ^1.25.0

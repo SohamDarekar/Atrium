@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:core_networking/core_networking.dart';
@@ -8,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../client_certificate.dart';
+import '../platform/file_access.dart';
 
 /// A certificate file the user picked.
 class PickedCertificate {
@@ -44,7 +44,7 @@ Future<PickedCertificate?> pickCertificateFile({
 }
 
 Future<void> _clearPickerCopies() async {
-  if (!Platform.isAndroid && !Platform.isIOS) return;
+  if (!pickerKeepsCopies) return;
   await FilePicker.clearTemporaryFiles();
 }
 

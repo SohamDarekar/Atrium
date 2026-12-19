@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:io' show HttpDate;
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
+import 'package:http_parser/http_parser.dart' show parseHttpDate;
 
 /// Retries a request once the server says it is being rate limited.
 ///
@@ -101,7 +101,7 @@ class RateLimitInterceptor extends Interceptor {
     }
 
     try {
-      final Duration delta = HttpDate.parse(raw).difference(DateTime.now());
+      final Duration delta = parseHttpDate(raw).difference(DateTime.now());
       return delta.isNegative ? Duration.zero : delta;
     } catch (_) {
       return null;

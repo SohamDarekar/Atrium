@@ -1,8 +1,8 @@
-import 'dart:io';
-
 import 'package:core_models/core_models.dart';
 import 'package:meta/meta.dart';
 
+export 'atrium_http_overrides_io.dart'
+    if (dart.library.js_interop) 'atrium_http_overrides_web.dart';
 
 /// Registry of hosts whose self-signed TLS certificates are explicitly trusted.
 ///
@@ -13,7 +13,7 @@ import 'package:meta/meta.dart';
 /// certificate, those image requests fail TLS validation silently unless
 /// intercepted.
 ///
-/// [AtriumHttpOverrides] queries this registry to allow bad certificates for
+/// `AtriumHttpOverrides` (dart:io only) queries this registry to allow bad certificates for
 /// hosts explicitly configured with [Instance.allowSelfSignedCerts].
 ///
 /// ### Trust Granularity
@@ -96,33 +96,5 @@ abstract final class SelfSignedCertTrust {
     } on FormatException {
       return null;
     }
-  }
-}
-
-/// Global [HttpOverrides] that permits self-signed TLS certificates for hosts
-/// registered in [SelfSignedCertTrust].
-class AtriumHttpOverrides extends HttpOverrides {
-  AtriumHttpOverrides();
-
-  @override
-  HttpClient createHttpClient(SecurityContext? context) {
-    // No client certificate here: only clients built for an instance that
-    // opted in present it, never a default client.
-    final HttpClient client = super.createHttpClient(context);
-    client.badCertificateCallback = badCertificateCallback;
-    return client;
-  }
-
-  /// Verification callback applied to [HttpClient.badCertificateCallback].
-  ///
-  /// Exposed for testing because `badCertificateCallback` on `dart:io`'s
-  /// [HttpClient] is a write-only setter without a getter in the Dart SDK.
-  @visibleForTesting
-  static bool badCertificateCallback(
-    X509Certificate cert,
-    String host,
-    int port,
-  ) {
-    return SelfSignedCertTrust.allows(host: host, port: port);
   }
 }

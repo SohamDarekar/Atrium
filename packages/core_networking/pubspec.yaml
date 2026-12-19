@@ -16,10 +16,14 @@ dependencies:
   core_storage:
   crypto: ^3.0.3
   dio: ^5.7.0
+  dio_web_adapter: ^2.1.0
   flutter:
     sdk: flutter
   flutter_riverpod: ^3.3.2
+  gateway_protocol:
+  http_parser: ^4.1.0
   meta: ^1.16.0
+  web: ^1.1.0
 
 dev_dependencies:
   build_runner: ^2.4.13

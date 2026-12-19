@@ -1,11 +1,17 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:core_models/core_models.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:crypto/crypto.dart';
 import 'package:meta/meta.dart';
+
+import 'client_certificate_io.dart'
+    if (dart.library.js_interop) 'client_certificate_web.dart';
+
+export 'client_certificate_io.dart'
+    if (dart.library.js_interop) 'client_certificate_web.dart'
+    show ClientCertificateContext;
 
 /// Why an imported client certificate could not be used.
 enum ClientCertificateError {
@@ -30,8 +36,8 @@ class ClientCertificateException implements Exception {
 /// A PKCS#12 client certificate for servers that require mutual TLS (for
 /// example Cloudflare's mTLS rules).
 ///
-/// Holds the file and its password so a [SecurityContext] can be rebuilt on
-/// demand. Never put this in profile JSON, logs or error text.
+/// Holds the file and its password so a `SecurityContext` can be rebuilt on
+/// demand (`ClientCertificateContext.context`, dart:io only). Never put this in profile JSON, logs or error text.
 @immutable
 class ClientCertificate {
   const ClientCertificate._({
@@ -58,17 +64,7 @@ class ClientCertificate {
       fileName: fileName,
       importedAt: now ?? DateTime.now(),
     );
-    try {
-      cert.context();
-    } on Object catch (e) {
-      // TlsException for a wrong password or a non-PKCS#12 file; Dart throws
-      // ArgumentError for a password it can't pass to the TLS library at all
-      // (over 1023 bytes).
-      if (e is! TlsException && e is! ArgumentError) rethrow;
-      throw const ClientCertificateException(
-        ClientCertificateError.wrongPasswordOrFormat,
-      );
-    }
+    verifyPkcs12(bytes, password);
     return cert;
   }
 
@@ -76,13 +72,6 @@ class ClientCertificate {
   final String password;
   final String fileName;
   final DateTime importedAt;
-
-  /// A context that presents this certificate. Uses the platform's trusted
-  /// roots unless [withTrustedRoots] is false.
-  SecurityContext context({bool withTrustedRoots = true}) =>
-      SecurityContext(withTrustedRoots: withTrustedRoots)
-        ..useCertificateChainBytes(bytes, password: password)
-        ..usePrivateKeyBytes(bytes, password: password);
 
   @override
   String toString() =>

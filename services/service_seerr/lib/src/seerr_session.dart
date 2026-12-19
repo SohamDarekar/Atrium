@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:core_models/core_models.dart';
@@ -117,6 +116,10 @@ class SeerrSessionInterceptor extends Interceptor {
 
   /// Seerr's session cookie.
   static const String _sessionCookie = 'connect.sid';
+
+  /// dart:io's `HttpHeaders.cookieHeader`, spelled out so this file also
+  /// builds for the web.
+  static const String _cookieHeader = 'cookie';
 
   /// Counts sign-ins. Zero means no session yet.
   int _generation = 0;
@@ -302,7 +305,7 @@ class SeerrSessionInterceptor extends Interceptor {
   /// first and be the one Seerr reads. Any other cookie, such as one set as a
   /// custom header for a proxy, stays.
   static void _dropSessionCookie(RequestOptions options) {
-    final Object? header = options.headers[HttpHeaders.cookieHeader];
+    final Object? header = options.headers[_cookieHeader];
     if (header is! String) {
       return;
     }
@@ -312,9 +315,9 @@ class SeerrSessionInterceptor extends Interceptor {
         .where((String c) => c.isNotEmpty && !c.startsWith('$_sessionCookie='))
         .join('; ');
     if (kept.isEmpty) {
-      options.headers.remove(HttpHeaders.cookieHeader);
+      options.headers.remove(_cookieHeader);
     } else {
-      options.headers[HttpHeaders.cookieHeader] = kept;
+      options.headers[_cookieHeader] = kept;
     }
   }
 }

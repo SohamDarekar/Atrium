@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:core_networking/core_networking.dart' show isAndroidApp;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -18,7 +17,7 @@ Future<void> launchPlexDeepLink(BuildContext context, {String? webUrl}) async {
         uri.scheme == 'https' &&
         uri.hasAuthority &&
         uri.host == 'app.plex.tv') {
-      if (Platform.isAndroid) {
+      if (isAndroidApp) {
         try {
           const MethodChannel channel = MethodChannel('app.atrium/launcher');
           if (await channel.invokeMethod<bool>(
@@ -38,7 +37,7 @@ Future<void> launchPlexDeepLink(BuildContext context, {String? webUrl}) async {
       } catch (_) {}
     }
   }
-  if (Platform.isAndroid) {
+  if (isAndroidApp) {
     try {
       const MethodChannel channel = MethodChannel('app.atrium/launcher');
       final bool launched = await channel.invokeMethod<bool>(

@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'src/home_widget/home_widget_sync.dart';
+import 'src/home_widget/home_widget_entry.dart';
 import 'src/custom_theme_providers.dart';
 import 'src/launcher_shortcuts/launcher_shortcuts_publisher.dart';
 import 'src/preferences.dart';

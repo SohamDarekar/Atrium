@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:core_models/core_models.dart';
 import 'package:core_profile/core_profile.dart';
@@ -7,6 +6,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'platform/file_access.dart';
 
 /// User-facing export and import flows for [Profile]s.
 ///
@@ -149,11 +150,7 @@ class ProfileIo {
       return utf8.decode(bytes);
     } catch (_) {
       if (file.path != null) {
-        try {
-          return await File(file.path!).readAsString();
-        } on FileSystemException {
-          return null;
-        }
+        return readPathAsString(file.path!);
       }
     }
     return null;
