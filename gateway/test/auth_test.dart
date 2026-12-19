@@ -211,6 +211,20 @@ void main() {
     expect(r.statusCode, 401);
   });
 
+  test('reset-devices forgets every passkey and session, then a new code works',
+      () async {
+    final List<String> logs = <String>[];
+    final Gateway g = makeGateway(logs: logs);
+    final ({String cookie, String csrf}) s = signIn(g);
+    g.auth.resetDevices();
+    expect(g.auth.hasDevices, isFalse);
+    final Response r = await g.handler(gwRequest('GET', '/gw/instances',
+        headers: <String, String>{'cookie': s.cookie},),);
+    expect(r.statusCode, 401);
+    g.auth.ensureSetupCode();
+    expect(logs.last, contains('Setup code'));
+  });
+
   test('config refuses proxy auth without an explicit proxy list', () {
     expect(
       () => GatewayConfig.fromEnvironment(<String, String>{

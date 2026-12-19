@@ -124,6 +124,16 @@ class AuthService {
     _log('Setup code (single use, enter it in the Atrium app): $code');
   }
 
+  /// Recovery when every enrolled device is lost: forgets all passkeys,
+  /// sessions and share tokens, so the next start prints a new setup code.
+  /// Instances and the client certificate are kept.
+  void resetDevices() {
+    for (final String doc in <String>['devices', 'sessions', 'auth', 'shareTokens']) {
+      _store.write(doc, <String, dynamic>{});
+    }
+    _tickets.clear();
+  }
+
   /// Issues a fresh single-use code for enrolling another device. Only for a
   /// signed-in session; valid for 15 minutes.
   String newEnrolmentCode() => _newCode(permanent: false);

@@ -25,6 +25,14 @@ Future<void> main(List<String> args) async {
     exit(64);
   }
   final Gateway gateway = Gateway(config);
+  if (args.contains('--reset-devices')) {
+    // Lost every device: run once with the gateway stopped, then start it
+    // and take the new setup code from the log.
+    gateway.auth.resetDevices();
+    stdout.writeln('Atrium Gateway: all devices, sessions and share tokens '
+        'removed. Start the gateway for a new setup code.');
+    exit(0);
+  }
   gateway.auth.ensureSetupCode();
   final HttpServer server = await io.serve(
     gateway.handler,

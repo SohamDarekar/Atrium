@@ -1,6 +1,6 @@
 # Atrium as an installable web app (PWA) for iPhone
 
-Status: **Phase 7 done (iOS polish)**. This file is the plan, the record of
+Status: **Phase 8 done (hardening, deployment guide)**. This file is the plan, the record of
 every decision taken along the way, and the place where iOS forced a
 fallback. It is updated at the end of every phase.
 
@@ -276,7 +276,7 @@ conditional imports. `file_picker`, `url_launcher`, `cached_network_image`,
 `connectivity_plus`, `palette_generator_plus`, `m3e_design`,
 `progress_indicator_m3e` are checked in phase 2.
 
-## 7. Deployment (summary; full guide in phase 8)
+## 7. Deployment (summary; full guide in [DEPLOY.md](DEPLOY.md))
 
 One container (`gateway` serves the web build) on Docker's normal
 networking, read-only root, no capabilities, volume `/data`, env in
@@ -492,6 +492,28 @@ items for 24 hours, 5 MiB each, and is rate-limited.
   (~0.2 s vs ~0.8 s), but WebKit gets dart2js from the same build, and the
   build is 9 MB larger. Not shipped (decision 19).
 
+### Phase 8: hardening and docs (done)
+
+- `gateway/test/security_test.dart`: every protected `/gw/*` route refuses
+  a request without a session (16 routes); forged and signed-out sessions
+  are refused; every state-changing route refuses a missing CSRF header;
+  `ATRIUM_ALLOWED_CIDRS` refuses other clients, the app included, and
+  ignores a forged `X-Forwarded-For`; a password in a registered URL never
+  comes back in a response.
+- Recovery when every device is lost: `--reset-devices` (passkeys,
+  sessions and share tokens removed; instances and certificate kept).
+- [DEPLOY.md](DEPLOY.md): Coolify, plain Traefik, trusted proxies, optional
+  layers, updates, backups, lost devices, a post-deploy check.
+- `ATRIUM_VAPID_*` removed (decision 16).
+- Full run: workspace analyze clean apart from upstream lints
+  (`service_dashdot`, one upstream test); tests pass in app (496),
+  gateway (45), core_networking (174), core_ui (41), core_models (27),
+  core_storage (4), gateway_protocol (4) and all 29 service packages.
+  Docker image built (117 MB), healthy, refuses unauthenticated calls.
+- Android APK build not checked (owner: iOS PWA is the target). Android
+  code still analyzes and its tests pass; web-only code sits behind
+  conditional imports and `kIsWeb`.
+
 ## 10. Decisions taken on the owner's behalf
 
 1. Branch `feat/pwa` off `development`; one commit per phase.
@@ -560,3 +582,10 @@ items for 24 hours, 5 MiB each, and is rate-limited.
 19. **No `--wasm` build.** iOS Safari would load the JavaScript build from
    it anyway (section 5); a wasm build only adds 9 MB and a second
    rendering path. Revisit when Flutter's loader picks skwasm on WebKit.
+20. **No WebAuthn PRF for the secret store.** Secrets on the phone are
+   sealed with a non-extractable AES-GCM key in IndexedDB: script can use
+   it but never read it out, and it never leaves the device. A PRF-derived
+   key would also need the passkey (Face ID) to decrypt, but it would put
+   every launch, and the biometric-off mode, behind a WebAuthn prompt.
+   PRF support on iOS is also uneven (section 5). The Face ID gate is still
+   the passkey (`PasskeyUnlock`). Revisit if PRF becomes dependable on iOS.
