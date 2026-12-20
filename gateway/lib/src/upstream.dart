@@ -101,6 +101,9 @@ class UpstreamClients {
   final CertificateVault _vault;
   final UpstreamOverrides _overrides;
 
+  /// Where instance connections go instead of where DNS says.
+  UpstreamOverrides get overrides => _overrides;
+
   /// Tests only: the roots to trust instead of the system's.
   final SecurityContext Function()? _trustRoots;
   final Map<String, HttpClient> _clients = <String, HttpClient>{};
@@ -175,7 +178,8 @@ class UpstreamClients {
           ? SecureSocket.startConnect(url.host, port, context: context, onBadCertificate: onBad)
           : Socket.startConnect(url.host, port);
     }
-    final ConnectionTask<Socket> raw = await Socket.startConnect(to.host, to.port);
+    final ConnectionTask<Socket> raw =
+        await Socket.startConnect(to.host, to.portFor(port));
     if (!secure) return raw;
     return ConnectionTask.fromSocket<Socket>(
       raw.socket.then(

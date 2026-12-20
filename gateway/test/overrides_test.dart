@@ -35,6 +35,23 @@ void main() {
       expect(p.targetFor('x.lab.example.dev').toString(), 'c:3');
     });
 
+    test('an address-only rule keeps the request port', () {
+      final UpstreamOverrides t = UpstreamOverrides.parse(
+        '$_rules;elitedesk-node2.tail2b2da0.ts.net=100.115.104.40',
+      );
+      final UpstreamTarget? to = t.targetFor('elitedesk-node2.tail2b2da0.ts.net');
+      expect(to.toString(), '100.115.104.40');
+      expect(to!.portFor(3116), 3116);
+      expect(to.portFor(443), 443);
+      // The other rules are unchanged next to it.
+      expect(t.targetFor('sonarr.sohamdarekar.dev')!.portFor(8443), 443);
+      expect(t.targetFor('pulse.sohamdarekar.dev'), isNull);
+      // IPv6 works the same way.
+      final UpstreamTarget? v6 = UpstreamOverrides.parse('n.example.dev=fd7a:115c:a1e0::1')
+          .targetFor('n.example.dev');
+      expect(v6!.portFor(8080), 8080);
+    });
+
     test('bad rules are refused at start-up', () {
       for (final String bad in <String>[
         'sonarr.sohamdarekar.dev',
@@ -43,6 +60,8 @@ void main() {
         '*=coolify-proxy:443',
         '*.dev=coolify-proxy:443',
         'a.example=b:1;a.example=c:2',
+        'n.tail2b2da0.ts.net=100.115.104',
+        'n.tail2b2da0.ts.net=',
       ]) {
         expect(() => UpstreamOverrides.parse(bad), throwsFormatException, reason: bad);
       }
@@ -187,6 +206,90 @@ void main() {
       },),);
       expect(r.statusCode, 403);
       expect(hostsSeen, isEmpty);
+    });
+
+    test('a name DNS cannot resolve reaches its address rule, on its own port',
+        () async {
+      // As inside the container: no MagicDNS, so the ts.net-style name
+      // is NXDOMAIN. Certificate and Host stay on the name.
+      final Gateway ts = makeGateway(
+        lookup: (String host) async =>
+            throw SocketException('Failed host lookup: $host'),
+        overrides: UpstreamOverrides.parse('svc.example.test=127.0.0.1'),
+        upstreamTrustRoots: trust,
+      );
+      final String url = 'https://svc.example.test:${server.port}';
+      ts.registry.replace(<GatewayInstance>[inst('node2', '$url/')]);
+      final ({String cookie, String csrf}) s = signIn(ts);
+      final Response r = await ts.handler(gwRequest('GET', '/gw/fwd', headers: <String, String>{
+        'cookie': s.cookie,
+        GatewayProtocol.csrfHeader: s.csrf,
+        GatewayProtocol.target: '$url/ping',
+      },),);
+      expect(r.statusCode, 200);
+      expect(await r.readAsString(), 'pong');
+      expect(hostsSeen, <String>['svc.example.test:${server.port}']);
+    });
+
+    test('without a rule, an unresolvable name fails to connect', () async {
+      final Gateway ts = makeGateway(
+        lookup: (String host) async =>
+            throw SocketException('Failed host lookup: $host'),
+        upstreamTrustRoots: trust,
+      );
+      ts.registry.replace(<GatewayInstance>[
+        inst('node2', 'https://elitedesk-node2.tail2b2da0.ts.net:3116/'),
+      ]);
+      final ({String cookie, String csrf}) s = signIn(ts);
+      final Response r = await ts.handler(gwRequest('GET', '/gw/fwd', headers: <String, String>{
+        'cookie': s.cookie,
+        GatewayProtocol.csrfHeader: s.csrf,
+        GatewayProtocol.target: 'https://elitedesk-node2.tail2b2da0.ts.net:3116/api/4/status',
+      },),);
+      expect(r.headers[GatewayProtocol.error], GatewayError.connect);
+    });
+
+    test('an address rule cannot point at link-local or metadata', () async {
+      final Gateway m = makeGateway(
+        lookup: (String host) async =>
+            throw SocketException('Failed host lookup: $host'),
+        overrides: UpstreamOverrides.parse('svc.example.test=169.254.169.254'),
+      );
+      m.registry.replace(<GatewayInstance>[inst('svc', 'https://svc.example.test')]);
+      final ({String cookie, String csrf}) s = signIn(m);
+      final Response r = await m.handler(gwRequest('GET', '/gw/fwd', headers: <String, String>{
+        'cookie': s.cookie,
+        GatewayProtocol.csrfHeader: s.csrf,
+        GatewayProtocol.target: 'https://svc.example.test/',
+      },),);
+      expect(r.statusCode, 403);
+      expect(r.headers[GatewayProtocol.error], GatewayError.forbiddenTarget);
+    });
+
+    test('100.64.0.0/10 only for registered instances: a public host there is refused',
+        () async {
+      // api.github.com is on the public allow-list, but here it "resolves"
+      // into the tailnet: refused, and no override applies to public hosts.
+      final Gateway p = makeGateway(
+        lookup: (String host) async => <InternetAddress>[InternetAddress('100.115.104.40')],
+        overrides: UpstreamOverrides.parse('api.github.com=127.0.0.1;*.github.com=127.0.0.1:1'),
+      );
+      final ({String cookie, String csrf}) s = signIn(p);
+      final Response r = await p.handler(gwRequest('GET', '/gw/fwd', headers: <String, String>{
+        'cookie': s.cookie,
+        GatewayProtocol.csrfHeader: s.csrf,
+        GatewayProtocol.target: 'https://api.github.com/',
+      },),);
+      expect(r.statusCode, 403);
+      expect(r.headers[GatewayProtocol.error], GatewayError.forbiddenTarget);
+      // An unregistered tailnet address is refused outright.
+      final Response raw = await p.handler(gwRequest('GET', '/gw/fwd', headers: <String, String>{
+        'cookie': s.cookie,
+        GatewayProtocol.csrfHeader: s.csrf,
+        GatewayProtocol.target: 'https://100.115.104.40:3116/',
+      },),);
+      expect(raw.statusCode, 403);
+      expect(raw.headers[GatewayProtocol.error], GatewayError.forbiddenTarget);
     });
 
     test('a redirect to an unregistered host is handed back, not followed', () async {

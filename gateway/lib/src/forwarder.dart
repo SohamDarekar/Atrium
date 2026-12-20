@@ -7,6 +7,7 @@ import 'package:shelf/shelf.dart';
 
 import 'instances.dart';
 import 'net_policy.dart';
+import 'overrides.dart';
 import 'upstream.dart';
 
 /// Hosts the app talks to that are not one of the user's instances: TMDB /
@@ -246,6 +247,11 @@ class Forwarder {
 
   /// Null when [target]'s addresses may be reached, else the error code.
   Future<String?> _checkAddresses(Uri target, {required bool public}) async {
+    // Overrides apply to registered instances only; public hosts always
+    // connect as DNS says and must resolve to public addresses.
+    final UpstreamTarget? via =
+        public ? null : clients.overrides.targetFor(target.host);
+    if (via != null) return _checkOverride(target, via);
     final InternetAddress? literal = InternetAddress.tryParse(target.host);
     final List<InternetAddress> addrs;
     if (literal != null) {
@@ -266,6 +272,38 @@ class Forwarder {
         return GatewayError.forbiddenTarget;
       }
     }
+    return null;
+  }
+
+  /// For a registered instance whose name an override sends elsewhere.
+  ///
+  /// The name need not resolve here (a Tailscale name inside a container
+  /// does not); when it does, a link-local or metadata answer is still
+  /// refused, as without the override. The socket goes to [via], so that
+  /// is what must not be link-local or metadata.
+  Future<String?> _checkOverride(Uri target, UpstreamTarget via) async {
+    if (InternetAddress.tryParse(target.host) == null) {
+      List<InternetAddress> named = const <InternetAddress>[];
+      try {
+        named = await _lookup(target.host).timeout(const Duration(seconds: 5));
+      } on Object {
+        // Unresolvable here: the override says where to connect.
+      }
+      if (named.any(isLinkLocalOrMetadata)) return GatewayError.forbiddenTarget;
+    }
+    final InternetAddress? literal = InternetAddress.tryParse(via.host);
+    final List<InternetAddress> addrs;
+    if (literal != null) {
+      addrs = <InternetAddress>[literal];
+    } else {
+      try {
+        addrs = await _lookup(via.host).timeout(const Duration(seconds: 5));
+      } on Object {
+        return GatewayError.connect;
+      }
+    }
+    if (addrs.isEmpty) return GatewayError.connect;
+    if (addrs.any(isLinkLocalOrMetadata)) return GatewayError.forbiddenTarget;
     return null;
   }
 

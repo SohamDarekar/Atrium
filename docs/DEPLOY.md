@@ -151,6 +151,30 @@ with that URL as its only (external) URL. The override never makes a
 name reachable on its own. Only instances you have registered are
 forwarded.
 
+### Tailscale `*.ts.net` names
+
+Containers use Docker's DNS (here 1.1.1.1, 8.8.8.8 and the router), not
+Tailscale's MagicDNS, so `<node>.<tailnet>.ts.net` is NXDOMAIN inside the
+Atrium container and the gateway answers `connect` ("Could not connect").
+Map the name to the node's Tailscale address; a rule whose target is a bare
+IP address keeps the request's port, so one rule covers every
+`tailscale serve` port on that node:
+
+```
+ATRIUM_UPSTREAM_OVERRIDES=pulse.sohamdarekar.dev=direct;*.sohamdarekar.dev=coolify-proxy:443;elitedesk-node2.tail2b2da0.ts.net=100.115.104.40
+```
+
+TLS (SNI and certificate validation) and the Host header stay on the
+ts.net name, so the `tailscale serve` certificate validates normally. The
+gateway only uses the rule for registered instances; a non-instance host
+that resolves into 100.64.0.0/10 is still refused, and a rule cannot
+target link-local or metadata addresses.
+
+The server's own ts.net name (`homelab.tail2b2da0.ts.net`, 100.113.39.24)
+does not work from the container at all: connections to its own Tailscale
+address are refused (checked 2026-12-20). Give services on this server
+their `*.sohamdarekar.dev` name, or a Docker network address, instead.
+
 ## Optional layers
 
 - **Only your own networks**: `ATRIUM_ALLOWED_CIDRS=100.64.0.0/10` (your
