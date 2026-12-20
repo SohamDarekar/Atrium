@@ -612,7 +612,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
             ),
         ],
       ),
-      body: Form(
+      body: ReadableWidth(child: Form(
         key: _formKey,
         child: ListView(
           padding: Insets.page,
@@ -982,7 +982,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
             const SizedBox(height: Insets.xl),
           ],
         ),
-      ),
+      )),
     );
   }
 
@@ -1344,13 +1344,19 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     return null;
   }
 
-  bool _isValidUrl(String raw) {
-    if (raw.trim().isEmpty) {
-      return false;
-    }
-    final Uri? uri = Uri.tryParse(raw.trim());
-    return uri != null && uri.hasScheme && uri.host.isNotEmpty;
-  }
+  bool _isValidUrl(String raw) => isValidInstanceUrl(raw);
+}
+
+/// Whether [raw] can be an instance URL: a scheme and a host, any port in
+/// range, a trailing slash or not. Tailscale names
+/// (`https://node.tailnet.ts.net:3116/`) are ordinary host names here.
+@visibleForTesting
+bool isValidInstanceUrl(String raw) {
+  final String t = raw.trim();
+  if (t.isEmpty) return false;
+  final Uri? uri = Uri.tryParse(t);
+  if (uri == null || !uri.hasScheme || uri.host.isEmpty) return false;
+  return !uri.hasPort || (uri.port > 0 && uri.port <= 65535);
 }
 
 class _FormSectionCard extends StatelessWidget {

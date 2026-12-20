@@ -108,7 +108,7 @@ class _ServiceGridScreenState extends State<ServiceGridScreen> {
           ),
         ),
       ),
-      body: sections.isEmpty
+      body: ReadableWidth(child: sections.isEmpty
           ? _NoResults(onReset: _searchController.clear)
           : ListView(
               padding: const EdgeInsets.fromLTRB(
@@ -128,7 +128,7 @@ class _ServiceGridScreenState extends State<ServiceGridScreen> {
                         _selectService(context, kind),
                   ),
               ],
-            ),
+            )),
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'package:core_models/core_models.dart';
 import 'package:core_router/core_router.dart';
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -127,11 +128,11 @@ class TracearrHomeScreen extends ConsumerWidget {
       ),
       bottomNavigationBar: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        height: isNavbarVisible ? 80 : 0,
+        height: isNavbarVisible ? AtriumBottomNav.heightFor(context) : 0,
         child: SingleChildScrollView(
           physics: const NeverScrollableScrollPhysics(),
           child: SizedBox(
-            height: 80,
+            height: AtriumBottomNav.heightFor(context),
             child: NavigationBar(
               selectedIndex: currentIndex,
               onDestinationSelected: (int index) {

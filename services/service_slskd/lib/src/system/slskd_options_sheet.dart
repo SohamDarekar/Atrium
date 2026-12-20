@@ -20,7 +20,7 @@ class SlskdOptionsSheet extends ConsumerStatefulWidget {
     BuildContext context, {
     required Instance instance,
   }) {
-    return showModalBottomSheet<void>(
+    return showAtriumModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,

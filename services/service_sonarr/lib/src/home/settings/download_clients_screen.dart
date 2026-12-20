@@ -83,7 +83,7 @@ class _DownloadClientsTab extends ConsumerWidget {
       return;
     }
 
-    await showModalBottomSheet<void>(
+    await showAtriumModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useRootNavigator: true,

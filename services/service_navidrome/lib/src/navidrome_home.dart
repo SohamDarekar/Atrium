@@ -257,11 +257,11 @@ class _NavidromeHomeState extends ConsumerState<NavidromeHome> {
       ),
       bottomNavigationBar: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        height: isNavbarVisible ? 80 : 0,
+        height: isNavbarVisible ? AtriumBottomNav.heightFor(context) : 0,
         child: SingleChildScrollView(
           physics: const NeverScrollableScrollPhysics(),
           child: SizedBox(
-            height: 80,
+            height: AtriumBottomNav.heightFor(context),
             child: NavigationBar(
               selectedIndex: currentIndex,
               onDestinationSelected: (int index) {

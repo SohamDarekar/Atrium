@@ -334,7 +334,7 @@ class ProwlarrFilterButton extends StatelessWidget {
     // With nothing focused, closing the sheet has no focus to give back,
     // so the keyboard stays down.
     FocusManager.instance.primaryFocus?.unfocus();
-    await showModalBottomSheet<void>(
+    await showAtriumModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,

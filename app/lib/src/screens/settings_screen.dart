@@ -59,7 +59,7 @@ class SettingsScreen extends ConsumerWidget {
         ),
         title: const Text('Settings'),
       ),
-      body: ListView(
+      body: ReadableWidth(child: ListView(
         children: <Widget>[
           const _SectionHeader('Appearance'),
           RadioGroup<ThemeMode>(
@@ -278,7 +278,7 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () => pushScreen<void>(context, const ChangelogScreen()),
           ),
         ],
-      ),
+      )),
     ),);
   }
 }

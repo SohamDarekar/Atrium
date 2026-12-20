@@ -24,7 +24,7 @@ class SlskdDiskFilesSheet extends ConsumerStatefulWidget {
     required Instance instance,
     int initialSegment = 0,
   }) {
-    return showModalBottomSheet<void>(
+    return showAtriumModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,

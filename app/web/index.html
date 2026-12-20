@@ -4,7 +4,8 @@
   <base href="$FLUTTER_BASE_HREF">
   <meta charset="UTF-8">
   <!-- viewport-fit=cover: the page runs under the status bar and home
-       indicator; #app below is inset by the safe areas so nothing hides. -->
+       indicator. Flutter covers the whole screen (#app) and is told the
+       safe-area insets (#atrium-insets, read by WebViewport in Dart). -->
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Atrium: one app for your self-hosted media and download services.">
   <meta name="referrer" content="no-referrer">
@@ -12,9 +13,10 @@
   <!-- iOS home-screen app -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <!-- default: legible in light and dark; black-translucent would put white
-       text over the light theme. -->
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <!-- black-translucent: the app draws under the status bar, edge to edge.
+       iOS reads this once, when the icon is added to the Home Screen, and
+       its text is always white. -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Atrium">
   <meta name="format-detection" content="telephone=no">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FEF7FF">
@@ -31,30 +33,71 @@
   <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash/splash-1242x2688.png">
   <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash/splash-828x1792.png">
   <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash/splash-750x1334.png">
+  <!-- iPad: portrait and landscape -->
+  <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash/splash-1488x2266.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="splash/splash-2266x1488.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash/splash-1536x2048.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="splash/splash-2048x1536.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash/splash-1620x2160.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="splash/splash-2160x1620.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash/splash-1640x2360.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="splash/splash-2360x1640.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash/splash-1668x2224.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="splash/splash-2224x1668.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash/splash-1668x2388.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="splash/splash-2388x1668.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 834px) and (device-height: 1210px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash/splash-1668x2420.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 834px) and (device-height: 1210px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="splash/splash-2420x1668.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash/splash-2048x2732.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="splash/splash-2732x2048.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 1032px) and (device-height: 1376px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash/splash-2064x2752.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 1032px) and (device-height: 1376px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="splash/splash-2752x2064.png">
 
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="manifest" href="manifest.json">
   <title>Atrium</title>
   <style>
+    /* The device's safe-area insets, as custom properties. WebViewport
+       (Dart) reads them through #atrium-insets; tests override them here. */
+    :root {
+      --atrium-inset-top: env(safe-area-inset-top, 0px);
+      --atrium-inset-right: env(safe-area-inset-right, 0px);
+      --atrium-inset-bottom: env(safe-area-inset-bottom, 0px);
+      --atrium-inset-left: env(safe-area-inset-left, 0px);
+    }
+    /* Behind the Flutter view, seen only while it starts or resizes. Follows
+       the system theme until the app sets --atrium-bg to its own surface. */
     html, body {
-      margin: 0; height: 100%; overflow: hidden;
-      background: #FEF7FF;
+      margin: 0; padding: 0; height: 100%; overflow: hidden;
+      background: var(--atrium-bg, #FEF7FF);
       -webkit-tap-highlight-color: transparent;
       overscroll-behavior: none;
     }
-    @media (prefers-color-scheme: dark) { html, body { background: #141218; } }
-    /* Flutter renders here: inside the safe areas (notch, Dynamic Island,
-       home indicator, landscape sides). */
-    #app {
-      position: fixed;
-      top: env(safe-area-inset-top, 0px);
-      right: env(safe-area-inset-right, 0px);
-      bottom: env(safe-area-inset-bottom, 0px);
-      left: env(safe-area-inset-left, 0px);
+    @media (prefers-color-scheme: dark) {
+      html, body { background: var(--atrium-bg, #141218); }
+    }
+    /* iOS 26 Home Screen apps with viewport-fit=cover and a translucent
+       status bar get a viewport short by about the status bar's height
+       (WebKit bug 301108), and WebKit stops painting fixed content at that
+       short edge. A page at least as tall as the screen gets the full
+       viewport back. min(): never taller than the screen itself. */
+    @media (display-mode: standalone) {
+      html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px))); }
+    }
+    /* Flutter renders here, over the whole screen: under the status bar,
+       notch and home indicator. Fixed to the viewport's edges rather than
+       sized in vh/dvh, which iOS standalone mode has reported short. */
+    #app { position: fixed; inset: 0; }
+    #atrium-insets {
+      position: fixed; top: 0; left: 0; width: 0; height: 0;
+      visibility: hidden; pointer-events: none;
+      padding: var(--atrium-inset-top) var(--atrium-inset-right)
+               var(--atrium-inset-bottom) var(--atrium-inset-left);
     }
   </style>
 </head>
 <body>
+  <div id="atrium-insets" aria-hidden="true"></div>
   <div id="app"></div>
   <script src="flutter_bootstrap.js" async></script>
 </body>

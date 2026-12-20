@@ -32,7 +32,7 @@ class SlskdShareContentsSheet extends ConsumerStatefulWidget {
     required String title,
     String? sharePath,
   }) {
-    return showModalBottomSheet<void>(
+    return showAtriumModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,

@@ -81,7 +81,7 @@ class _IndexersTab extends ConsumerWidget {
       return;
     }
 
-    await showModalBottomSheet<void>(
+    await showAtriumModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (context) {
@@ -315,7 +315,7 @@ class _ImportListsTab extends ConsumerWidget {
       return;
     }
 
-    await showModalBottomSheet<void>(
+    await showAtriumModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (context) {

@@ -237,11 +237,76 @@ iPhone in phase 7 and this table updated.
 | `navigator.storage.persist()` | supported since Safari 15.2; Home Screen apps have their own ITP day counter | call on every launch, show result |
 | Script-set cookies | capped at 7 days in Home Screen apps; server-set first-party cookies are not | session cookie is set by the gateway (`HttpOnly`) |
 | Flutter `--wasm` (skwasm) | WebKit passes Flutter's WasmGC check, but the loader picks skwasm only with Chromium's break iterators and image codecs; tested in Playwright WebKit 2405: the `--wasm` build loads `main.dart.js` | ship dart2js + CanvasKit only (decision 19) |
-| `apple-mobile-web-app-status-bar-style` | read once at launch; `black-translucent` draws white text over the page | `default` (legible in both themes) |
-| `env(safe-area-inset-*)` | needs `viewport-fit=cover`; Flutter web does not feed it into `MediaQuery.padding` | Flutter renders into `#app`, inset by the safe areas (index.html) |
+| `apple-mobile-web-app-status-bar-style` | read when the icon is added to the Home Screen; `black-translucent` lets the page draw under the status bar, whose text is then always white | `black-translucent` (edge to edge, see "Edge to edge" below); light theme gets white status-bar text |
+| `env(safe-area-inset-*)` | needs `viewport-fit=cover`; Flutter web (3.41.9) never feeds it into `MediaQuery.padding`/`viewPadding` (engine `window.dart` keeps them zero) | `WebViewport` reads the insets and sets `MediaQuery` (see below) |
 | Startup images | `apple-touch-startup-image` with a media query per screen size; the manifest is not used for splash on iOS | 11 portrait sizes, iPhone SE 2 to 16 Pro Max |
 
-Sources: WebKit blog "Web Push for Web Apps on iOS and iPadOS"
+### Edge to edge on iPhone (Home Screen app)
+
+The page covers the whole screen; Flutter is told the insets and pads by
+them itself, the way Material does natively.
+
+- `index.html`: `viewport-fit=cover`, `black-translucent`, `#app` is
+  `position: fixed; inset: 0`. Fixed to the viewport edges rather than
+  sized in `vh`/`dvh`, which iOS 26 standalone mode reports short (next
+  point). `html`/`body` are `height: 100%`, `overflow: hidden`, background
+  `var(--atrium-bg, <surface>)` with a `prefers-color-scheme` fallback.
+- iOS 26 regression (WebKit bug 301108, open as of 2026-11-16): with
+  `viewport-fit=cover` and a translucent status bar, a Home Screen app's
+  viewport is short by about the status bar's height; `100vh`, `100dvh`,
+  `100%` and `innerHeight` all read short, and WebKit stops painting fixed
+  content at that edge, so a taller `100lvh` element is cut off too. Shipped
+  workaround (frappe-ui PR 1284): in `(display-mode: standalone)`,
+  `html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))) }`;
+  a page at least as tall as the screen gets the full viewport back. Not
+  reproducible in Playwright WebKit: verify on the device.
+- Insets: `:root` defines `--atrium-inset-top/right/bottom/left` as
+  `env(safe-area-inset-*)`; a hidden `#atrium-insets` element is padded by
+  them. `WebViewport` (`app/lib/src/platform/web_viewport_web.dart`) reads
+  its computed padding (CSS px = logical px) and wraps the app in a
+  `MediaQuery` with those `viewPadding`/`padding` (bottom minus the
+  keyboard). Re-read on `resize`, `orientationchange`, `visualViewport`
+  resize and a `ResizeObserver` on the probe: iOS has been seen to report
+  the insets late at launch and to change them on rotation. Tests override
+  the custom properties to fake a device.
+- It also writes the active theme's surface into `--atrium-bg`, so a launch
+  or rotation never shows the other theme's colour behind Flutter.
+- Bottom: the web build skips the app-root bottom `SafeArea` Android uses
+  (that one paints the nav colour under the inset). Every bottom nav
+  (`ScaffoldWithNavBar` and the service homes) is `AtriumBottomNav` /
+  `AtriumBottomNav.heightFor`: 80 plus the inset, background to the edge,
+  destinations above the home indicator. Scaffold places FABs and snackbars
+  above the inset; `showAtriumModalBottomSheet` (core_ui) keeps sheet
+  content above it. On Android all of these see a zero inset and are
+  unchanged.
+- Top: app bars run under the status bar with their content below it
+  (Material default once `padding.top` is real).
+- Sides (landscape, notch): applied once at the app root on the web, with
+  the theme surface behind; Android runs portrait-only and never needed it.
+- `manifest.json` `background_color`/`theme_color`: `#141218` (dark surface).
+- Changing the status-bar style or viewport needs the Home Screen icon
+  removed and added again; iOS keeps what it read at install.
+
+### iPad (web build only; Android unchanged)
+
+- From 600 px wide (Material's medium window class: iPad portrait and
+  landscape, half-screen Split View on the larger iPads, Stage Manager
+  windows) the main shell shows a `NavigationRail` on the left instead of
+  the bottom bar (`ScaffoldWithNavBar.railBreakpoint`). Below that (Slide
+  Over, a third of the screen in Split View) it is the phone layout. Window
+  resizes re-lay out live; `WebViewport` re-reads the insets on resize.
+- Single-column pages (Settings, the service picker, the instance form)
+  are capped at 840 px and centred (`ReadableWidth`, core_ui).
+- Service screens keep their own bottom tab bars (as on iPadOS apps).
+- 18 iPad startup images (`web/splash/`), portrait and landscape, for the
+  744, 768, 810, 820, 834 (x1112, x1194, x1210), 1024 and 1032 point
+  screens; same mark and colour as the iPhone ones.
+- Checked in Playwright WebKit (iPad Pro 11 profile) at 820x1180,
+  1180x820 and 590x820 with 24/20 px insets. Not on a device yet.
+
+Sources: WebKit bug 301108 (iOS 26 viewport-fit regression),
+github.com/frappe/frappe-ui/pull/1284 (standalone min-height workaround),
+WebKit blog "Web Push for Web Apps on iOS and iPadOS"
 (webkit.org/blog/13878), "Badging for Home Screen Web Apps"
 (webkit.org/blog/14112), "WebKit Features in Safari 26.0"
 (webkit.org/blog/17333), "Updates to Storage Policy" (webkit.org/?p=14403),
@@ -477,7 +542,7 @@ items for 24 hours, 5 MiB each, and is rate-limited.
 - index.html: `viewport-fit=cover`, Home Screen meta tags, apple-touch-icon
   (180 px), light and dark `theme-color`, 11 startup images
   (`web/splash/`, 84 KB), no-referrer, Flutter host element `#app` inset by
-  the safe areas.
+  the safe areas (replaced on 2026-12-20: edge to edge, section 5).
 - Service worker (`web/sw.js`, ours; Flutter's is not registered): the app
   shell is cached per build (the gateway puts a hash of the build into the
   file), pages are network-first with the cached shell offline, `/gw/` and

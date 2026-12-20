@@ -40,7 +40,7 @@ class _SlskdLogsViewState extends ConsumerState<SlskdLogsView> {
   }
 
   void _showLogDetails(SlskdLogRecord log) {
-    showModalBottomSheet<void>(
+    showAtriumModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,

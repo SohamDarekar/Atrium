@@ -491,7 +491,7 @@ class _EpisodeListLayout extends ConsumerWidget {
     WidgetRef ref,
     SonarrEpisode episode,
   ) {
-    showModalBottomSheet<void>(
+    showAtriumModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,

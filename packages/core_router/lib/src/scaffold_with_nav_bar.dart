@@ -1,3 +1,5 @@
+import 'package:core_ui/core_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -32,8 +34,39 @@ class _ScaffoldWithNavBarState extends State<ScaffoldWithNavBar> {
     }
   }
 
+  static const List<NavigationDestination> _destinations = <NavigationDestination>[
+    NavigationDestination(
+      icon: Icon(Icons.dashboard_outlined),
+      selectedIcon: Icon(Icons.dashboard),
+      label: 'Dashboard',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.calendar_today_outlined),
+      selectedIcon: Icon(Icons.calendar_today),
+      label: 'Calendar',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.swap_vert_outlined),
+      selectedIcon: Icon(Icons.swap_vert),
+      label: 'Activity',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.settings_outlined),
+      selectedIcon: Icon(Icons.settings),
+      label: 'Settings',
+    ),
+  ];
+
+  /// From this width (Material's medium window class: iPad, iPad in
+  /// landscape Split View, Stage Manager windows) the web build puts the
+  /// destinations in a side rail. Android keeps the bottom bar.
+  static const double railBreakpoint = 600;
+
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb && MediaQuery.sizeOf(context).width >= railBreakpoint) {
+      return _buildWithRail(context);
+    }
     return PopScope<Object?>(
       canPop: widget.navigationShell.currentIndex == 0,
       onPopInvokedWithResult: (bool didPop, Object? result) {
@@ -79,43 +112,57 @@ class _ScaffoldWithNavBarState extends State<ScaffoldWithNavBar> {
       drawerEdgeDragWidth: widget.drawer != null
           ? MediaQuery.sizeOf(context).width * 0.15
           : null,
-      bottomNavigationBar: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        height: _isNavbarVisible ? 80.0 : 0.0,
-        child: SingleChildScrollView(
-          physics: const NeverScrollableScrollPhysics(),
-          child: SizedBox(
-            height: 80.0,
-            child: NavigationBar(
-              selectedIndex: widget.navigationShell.currentIndex,
-              onDestinationSelected: _onTap,
-              destinations: const <NavigationDestination>[
-                NavigationDestination(
-                  icon: Icon(Icons.dashboard_outlined),
-                  selectedIcon: Icon(Icons.dashboard),
-                  label: 'Dashboard',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.calendar_today_outlined),
-                  selectedIcon: Icon(Icons.calendar_today),
-                  label: 'Calendar',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.swap_vert_outlined),
-                  selectedIcon: Icon(Icons.swap_vert),
-                  label: 'Activity',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.settings_outlined),
-                  selectedIcon: Icon(Icons.settings),
-                  label: 'Settings',
-                ),
-              ],
-            ),
-          ),
-        ),
+      // Inset-aware: the bar's background runs under the home indicator
+      // and its destinations sit above it (MediaQuery.padding.bottom). On
+      // Android the app root already consumes that inset, so it stays 80.
+      bottomNavigationBar: AtriumBottomNav(
+        visible: _isNavbarVisible,
+        selectedIndex: widget.navigationShell.currentIndex,
+        onDestinationSelected: _onTap,
+        destinations: _destinations,
       ),
     ),);
+  }
+
+  Widget _buildWithRail(BuildContext context) {
+    return PopScope<Object?>(
+      canPop: widget.navigationShell.currentIndex == 0,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (didPop) return;
+        widget.navigationShell.goBranch(0);
+      },
+      child: Scaffold(
+        drawer: widget.drawer,
+        // The rail pads itself by the safe areas, its surface runs under
+        // the status bar and home indicator like the bottom bar's does.
+        body: Row(
+          children: <Widget>[
+            NavigationRail(
+              selectedIndex: widget.navigationShell.currentIndex,
+              onDestinationSelected: _onTap,
+              labelType: NavigationRailLabelType.all,
+              groupAlignment: -1,
+              destinations: <NavigationRailDestination>[
+                for (final NavigationDestination d in _destinations)
+                  NavigationRailDestination(
+                    icon: d.icon,
+                    selectedIcon: d.selectedIcon,
+                    label: Text(d.label),
+                  ),
+              ],
+            ),
+            Expanded(
+              // The rail has taken the left inset; the page keeps the rest.
+              child: MediaQuery.removePadding(
+                context: context,
+                removeLeft: true,
+                child: widget.navigationShell,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _onTap(int index) {

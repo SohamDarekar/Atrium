@@ -420,7 +420,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   }
 
   void _showMonthYearPicker(BuildContext context) {
-    showModalBottomSheet<void>(
+    showAtriumModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       showDragHandle: true,

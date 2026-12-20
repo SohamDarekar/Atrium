@@ -13,6 +13,7 @@ import 'src/custom_theme_providers.dart';
 import 'src/gateway/gateway_shell.dart';
 import 'src/home_widget/home_widget_entry.dart';
 import 'src/launcher_shortcuts/launcher_shortcuts_publisher.dart';
+import 'src/platform/web_viewport.dart';
 import 'src/preferences.dart';
 import 'src/router.dart';
 import 'src/share_intake/torrent_share_listener.dart';
@@ -128,22 +129,48 @@ class AtriumApp extends ConsumerWidget {
               // Web build: nothing works before the gateway knows this
               // device, so its setup and sign-in come first. A pass-through
               // on Android.
-              child: GatewayShell(
-                child: TorrentShareListener(
-                  child: _BiometricLockGate(
-                    child: ColoredBox(
-                      color: navColor,
-                      child: SafeArea(
-                        top: false,
-                        left: false,
-                        right: false,
-                        bottom: true,
-                        child: child ?? const SizedBox.shrink(),
+              child: kIsWeb
+                  // Web: the page runs edge to edge (index.html), and
+                  // WebViewport hands Flutter the device's safe-area insets.
+                  // Top and bottom are left to each bar and screen, as
+                  // Material does natively, so the bottom nav's background
+                  // reaches the screen's edge behind the home indicator and
+                  // app bars run under the status bar. The sides (the notch
+                  // in landscape) are applied here once: Android runs
+                  // portrait-only, so its screens never pad for them.
+                  ? WebViewport(
+                      background: activeTheme.colorScheme.surface,
+                      child: ColoredBox(
+                        color: activeTheme.colorScheme.surface,
+                        child: SafeArea(
+                          top: false,
+                          bottom: false,
+                          child: GatewayShell(
+                            child: TorrentShareListener(
+                              child: _BiometricLockGate(
+                                child: child ?? const SizedBox.shrink(),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  : GatewayShell(
+                      child: TorrentShareListener(
+                        child: _BiometricLockGate(
+                          child: ColoredBox(
+                            color: navColor,
+                            child: SafeArea(
+                              top: false,
+                              left: false,
+                              right: false,
+                              bottom: true,
+                              child: child ?? const SizedBox.shrink(),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              ),
             );
           },
         );

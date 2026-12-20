@@ -9,7 +9,7 @@ _flutter.loader.load({
   config: {
     // Absolute: skwasm (--wasm) joins a relative one onto assets/.
     fontFallbackBaseUrl: new URL('/fonts/gstatic/', location.href).href,
-    // Inside the safe areas (index.html, #app).
+    // The whole screen (index.html, #app); insets come from WebViewport.
     hostElement: document.getElementById('app'),
   },
 });
